@@ -157,7 +157,11 @@ def _write_local_version_hint(metadata_location: str) -> None:
     parsed = urlparse(metadata_location)
     if parsed.scheme not in ("", "file"):
         return
-    meta_path = Path(unquote(parsed.path)) if parsed.scheme == "file" else Path(metadata_location)
+    if parsed.scheme == "file":
+        raw_path = Path(parsed.path)
+        meta_path = raw_path if raw_path.exists() else Path(unquote(parsed.path))
+    else:
+        meta_path = Path(metadata_location)
     if not meta_path.exists():
         return
     stem = meta_path.name.removesuffix(".metadata.json")

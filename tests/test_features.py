@@ -117,16 +117,14 @@ def test_feature_pipeline_writes_iceberg_gold_idempotently(tmp_path: Path):
 
 
 def test_overwrite_writes_version_hint_for_dbt_iceberg_scan(tmp_path: Path):
-    settings = FiscastSettings(warehouse_path=str(tmp_path / "warehouse"))
+    settings = FiscastSettings(warehouse_path=str(tmp_path / "my warehouse"))
     catalog = load_iceberg_catalog(settings)
     silver_df = _make_silver_series(10)
     overwrite_date_window(catalog, SILVER_TAX_CASHFLOW_TABLE, silver_df)
 
-    silver_dir = tmp_path / "warehouse" / "silver" / "daily_tax_cashflow"
-    hint_path = silver_dir / "metadata" / "version-hint.text"
-    assert hint_path.exists()
     tbl = catalog.load_table(SILVER_TAX_CASHFLOW_TABLE)
-    expected_stem = Path(tbl.metadata_location.removeprefix("file://")).name.removesuffix(
-        ".metadata.json"
-    )
+    meta_path = Path(tbl.metadata_location.removeprefix("file://"))
+    hint_path = meta_path.parent / "version-hint.text"
+    assert hint_path.exists()
+    expected_stem = meta_path.name.removesuffix(".metadata.json")
     assert hint_path.read_text(encoding="utf-8") == expected_stem
