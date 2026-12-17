@@ -20,9 +20,7 @@ from fiscast.evaluation.metrics import interval_coverage, mean_pinball_loss, pin
 from fiscast.lakehouse.catalog import load_iceberg_catalog
 from fiscast.lakehouse.tables import (
     GOLD_TAX_FEATURES_TABLE,
-    SILVER_TAX_CASHFLOW_TABLE,
-    get_warehouse_summary,
-    read_table_as_pandas,
+    read_table_snapshot_as_pandas,
 )
 from fiscast.models.baselines import QuantileForecast
 from fiscast.models.lgbm_quantile import LightGBMQuantileConfig, LightGBMQuantileModel
@@ -47,7 +45,6 @@ class TrainingRunReport(BaseModel):
     mlflow_tracking_uri: str
     execution_engine: str
     gold_snapshot_id: int | None
-    silver_snapshot_id: int | None
     n_folds: int
     horizon: int
     min_train_size: int
@@ -211,16 +208,14 @@ def run_ray_training(
 
     cfg = settings or FiscastSettings()
     gold_snapshot_id: int | None = None
-    silver_snapshot_id: int | None = None
 
     if gold_df_override is not None:
         gold_df = gold_df_override.copy()
     else:
         catalog = load_iceberg_catalog(cfg)
-        summary = get_warehouse_summary(catalog)
-        gold_snapshot_id = summary[GOLD_TAX_FEATURES_TABLE]["snapshot_id"]
-        silver_snapshot_id = summary[SILVER_TAX_CASHFLOW_TABLE]["snapshot_id"]
-        gold_df = read_table_as_pandas(catalog, GOLD_TAX_FEATURES_TABLE)
+        gold_snapshot_id, gold_df = read_table_snapshot_as_pandas(
+            catalog, GOLD_TAX_FEATURES_TABLE
+        )
 
     if gold_df.empty:
         raise ValueError("gold.daily_tax_features is empty. Run `fiscast build-features` first.")
@@ -338,7 +333,6 @@ def run_ray_training(
                 "execution_engine": execution_engine,
                 "iceberg.gold_table": GOLD_TAX_FEATURES_TABLE,
                 "iceberg.gold_snapshot_id": str(gold_snapshot_id),
-                "iceberg.silver_snapshot_id": str(silver_snapshot_id),
                 "iceberg.warehouse_uri": cfg.resolved_warehouse_uri(),
                 "reconciliation_method": reconciled.reconciliation_method,
             }
@@ -381,7 +375,6 @@ def run_ray_training(
             mlflow_tracking_uri=_redact_uri_credentials(tracking_uri),
             execution_engine=execution_engine,
             gold_snapshot_id=gold_snapshot_id,
-            silver_snapshot_id=silver_snapshot_id,
             n_folds=n_folds,
             horizon=horizon,
             min_train_size=min_train_size,

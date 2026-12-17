@@ -149,7 +149,6 @@ def test_ray_training_logs_mlflow_run_with_iceberg_snapshot_lineage(tmp_path: Pa
 
     summary = get_warehouse_summary(catalog)
     expected_gold_snap = summary[GOLD_TAX_FEATURES_TABLE]["snapshot_id"]
-    expected_silver_snap = summary[SILVER_TAX_CASHFLOW_TABLE]["snapshot_id"]
 
     report = run_ray_training(
         n_folds=3,
@@ -163,7 +162,6 @@ def test_ray_training_logs_mlflow_run_with_iceberg_snapshot_lineage(tmp_path: Pa
 
     assert report.execution_engine == "ray"
     assert report.gold_snapshot_id == expected_gold_snap
-    assert report.silver_snapshot_id == expected_silver_snap
     assert report.lgbm_metrics.series_evaluated == 3
     assert report.lgbm_metrics.total_predictions == 3 * 3 * 5
     assert len(report.reconciled_forecasts.bottom_level) == 3
@@ -172,7 +170,6 @@ def test_ray_training_logs_mlflow_run_with_iceberg_snapshot_lineage(tmp_path: Pa
     run = client.get_run(report.mlflow_run_id)
     assert run.data.tags["execution_engine"] == "ray"
     assert run.data.tags["iceberg.gold_snapshot_id"] == str(expected_gold_snap)
-    assert run.data.tags["iceberg.silver_snapshot_id"] == str(expected_silver_snap)
     assert run.data.metrics["wape"] == pytest.approx(report.lgbm_metrics.wape)
 
     artifacts = {a.path for a in client.list_artifacts(report.mlflow_run_id)}
