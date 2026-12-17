@@ -5,6 +5,7 @@ import tempfile
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse, urlunparse
 
 import mlflow
 import numpy as np
@@ -26,6 +27,18 @@ from fiscast.lakehouse.tables import (
 from fiscast.models.baselines import QuantileForecast
 from fiscast.models.lgbm_quantile import LightGBMQuantileConfig, LightGBMQuantileModel
 from fiscast.models.reconciliation import HierarchicalForecastBundle, reconcile_bottom_up
+
+
+def _redact_uri_credentials(uri: str) -> str:
+    """Strip username/password from credential-bearing tracking URIs before persisting artifacts."""
+    parsed = urlparse(uri)
+    if parsed.username is None and parsed.password is None:
+        return uri
+    host = parsed.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    netloc = f"***@{host}" if parsed.port is None else f"***@{host}:{parsed.port}"
+    return urlunparse(parsed._replace(netloc=netloc))
 
 
 class TrainingRunReport(BaseModel):
@@ -365,7 +378,7 @@ def run_ray_training(
         report = TrainingRunReport(
             mlflow_run_id=run.info.run_id,
             mlflow_experiment_name=cfg.mlflow_experiment_name,
-            mlflow_tracking_uri=tracking_uri,
+            mlflow_tracking_uri=_redact_uri_credentials(tracking_uri),
             execution_engine=execution_engine,
             gold_snapshot_id=gold_snapshot_id,
             silver_snapshot_id=silver_snapshot_id,

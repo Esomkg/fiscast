@@ -18,7 +18,7 @@ from fiscast.lakehouse.tables import (
 from fiscast.models.baselines import QuantileForecast
 from fiscast.models.lgbm_quantile import LightGBMQuantileConfig, LightGBMQuantileModel
 from fiscast.models.reconciliation import reconcile_bottom_up
-from fiscast.training.ray_trainer import run_ray_training
+from fiscast.training.ray_trainer import _redact_uri_credentials, run_ray_training
 
 
 def _make_tax_calendar_silver(n_days: int = 90) -> pd.DataFrame:
@@ -179,3 +179,12 @@ def test_ray_training_logs_mlflow_run_with_iceberg_snapshot_lineage(tmp_path: Pa
     assert "training_report.json" in artifacts
     assert "reconciled_forecasts.json" in artifacts
     assert "models" in artifacts
+
+
+def test_redact_uri_credentials_strips_database_secrets():
+    raw = "postgresql://mlflow_user:supersecret@db.internal:5432/mlflow"
+    redacted = _redact_uri_credentials(raw)
+    assert "mlflow_user" not in redacted
+    assert "supersecret" not in redacted
+    assert redacted == "postgresql://***@db.internal:5432/mlflow"
+    assert _redact_uri_credentials("sqlite:////tmp/mlflow.db") == "sqlite:////tmp/mlflow.db"
