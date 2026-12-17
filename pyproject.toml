@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fiscast"
+version = "0.1.0"
+description = "Government Treasury & Tax Receipt Forecasting MLOps platform ($0/mo AWS stack)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "duckdb>=1.1.0",
+    "httpx>=0.27.0",
+    "pandas>=2.2.0",
+    "pandera>=0.20.0",
+    "pyarrow>=17.0.0",
+    "pydantic>=2.8.0",
+    "pydantic-settings>=2.4.0",
+    "pyiceberg[sql-sqlite]>=0.7.1",
+    "typer>=0.12.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.6.0",
+]
+
+[project.scripts]
+fiscast = "fiscast.cli:app"
+
+[tool.setuptools.packages.find]
+include = ["fiscast*"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

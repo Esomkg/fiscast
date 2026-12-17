@@ -1,0 +1,26 @@
+from __future__ import annotations
+
+from pyiceberg.catalog import Catalog, load_catalog
+
+from fiscast.config import FiscastSettings
+
+
+def load_iceberg_catalog(settings: FiscastSettings | None = None) -> Catalog:
+    cfg = settings or FiscastSettings()
+    if cfg.catalog_type == "glue":
+        return load_catalog(
+            cfg.catalog_name,
+            **{
+                "type": "glue",
+                "warehouse": cfg.resolved_warehouse_uri(),
+            },
+        )
+
+    return load_catalog(
+        cfg.catalog_name,
+        **{
+            "type": "sql",
+            "uri": cfg.resolved_catalog_uri(),
+            "warehouse": cfg.resolved_warehouse_uri(),
+        },
+    )
