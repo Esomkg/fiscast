@@ -173,9 +173,11 @@ def get_warehouse_summary(catalog: Catalog) -> dict[str, dict[str, Any]]:
                 continue
             arrow_tbl = table.scan().to_arrow()
             con.register("arrow_tbl", arrow_tbl)
-            row_count, min_d, max_d = con.execute(
+            rows = con.execute(
                 "SELECT COUNT(*), MIN(record_date), MAX(record_date) FROM arrow_tbl"
-            ).fetchone()
+            ).fetchall()
+            con.unregister("arrow_tbl")
+            row_count, min_d, max_d = rows[0]
             summary[table_id] = {
                 "snapshot_id": int(snap.snapshot_id),
                 "row_count": int(row_count),
