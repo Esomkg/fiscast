@@ -1,0 +1,7 @@
+fiscast:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('FISCAST_DUCKDB_PATH', '../data/warehouse/fiscast.duckdb') }}"
+      threads: 4
