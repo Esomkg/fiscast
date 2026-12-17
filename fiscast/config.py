@@ -1,3 +1,4 @@
+import hashlib
 from pathlib import Path
 from typing import Literal
 from urllib.parse import unquote, urlparse
@@ -29,7 +30,8 @@ class FiscastSettings(BaseSettings):
             parsed = urlparse(self.warehouse_path)
             resolved = Path(unquote(parsed.path)).expanduser().resolve()
         elif self.warehouse_path.startswith(("s3://", "s3a://")):
-            resolved = Path("./data/warehouse").resolve()
+            key = hashlib.sha256(self.warehouse_path.rstrip("/").encode("utf-8")).hexdigest()[:16]
+            resolved = (Path("./data/warehouse/remote") / key).resolve()
         else:
             resolved = Path(self.warehouse_path).expanduser().resolve()
         resolved.mkdir(parents=True, exist_ok=True)
