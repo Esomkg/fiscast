@@ -56,6 +56,7 @@ def run_rolling_backtest(
     df = gold_df.copy()
     df["record_date"] = pd.to_datetime(df["record_date"])
     df = df.sort_values(["tax_bucket", "transaction_type", "record_date"])
+    all_reporting_dates = pd.DatetimeIndex(sorted(df["record_date"].unique()))
 
     results: list[ModelBacktestMetrics] = []
     for model_name in selected_models:
@@ -66,8 +67,14 @@ def run_rolling_backtest(
         series_evaluated = 0
 
         for _, group in df.groupby(["tax_bucket", "transaction_type"], sort=True):
-            values = group["amount_usd_millions"].to_numpy(dtype=float)
-            dates = group["record_date"].to_numpy()
+            # Reindex onto the complete Treasury reporting-day calendar so missing days
+            # are filled with 0.0 and folds never stretch beyond `horizon` reporting days.
+            aligned = (
+                group.set_index("record_date")["amount_usd_millions"]
+                .reindex(all_reporting_dates, fill_value=0.0)
+            )
+            values = aligned.to_numpy(dtype=float)
+            dates = aligned.index.to_numpy()
             n_obs = values.size
             max_folds = (n_obs - min_train_size) // horizon
             if max_folds <= 0:

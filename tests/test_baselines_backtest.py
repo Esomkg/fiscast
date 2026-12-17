@@ -78,3 +78,44 @@ def test_rolling_origin_backtest_runs_both_baselines():
         assert 0.0 <= m.wape < 1.0
         assert m.mean_pinball_loss >= 0.0
         assert 0.0 <= m.coverage_80 <= 1.0
+
+
+def test_rolling_backtest_aligns_sparse_series_to_reporting_calendar():
+    dates = pd.bdate_range("2026-10-01", periods=30)
+    rows = []
+    for i, dt in enumerate(dates):
+        rows.append(
+            {
+                "record_date": dt,
+                "tax_bucket": "withheld_income_employment_tax",
+                "transaction_type": "Deposits",
+                "amount_usd_millions": 1000.0 + i,
+                "net_cashflow_usd_millions": 1000.0 + i,
+                "record_fiscal_year": 2027,
+                "record_fiscal_quarter": 1,
+            }
+        )
+        # Sparse series: only reported every 3rd Treasury business day
+        if i % 3 == 0:
+            rows.append(
+                {
+                    "record_date": dt,
+                    "tax_bucket": "corporate_income_tax",
+                    "transaction_type": "Deposits",
+                    "amount_usd_millions": 500.0,
+                    "net_cashflow_usd_millions": 500.0,
+                    "record_fiscal_year": 2027,
+                    "record_fiscal_quarter": 1,
+                }
+            )
+
+    gold_df = build_gold_features(pd.DataFrame(rows))
+    report = run_rolling_backtest(
+        gold_df,
+        model_names=["seasonal_naive"],
+        n_folds=2,
+        horizon=5,
+        min_train_size=15,
+    )
+    assert report.models[0].series_evaluated == 2
+    assert report.models[0].total_predictions == 2 * 2 * 5
