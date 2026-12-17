@@ -207,6 +207,9 @@ def test_file_uri_warehouse_opens_same_catalog(tmp_path: Path):
 def test_distinct_s3_warehouses_use_isolated_local_catalogs(tmp_path: Path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     s1 = FiscastSettings(warehouse_path="s3://fiscast-dev/warehouse")
+    s1_alias = FiscastSettings(warehouse_path="s3a://fiscast-dev/warehouse/")
     s2 = FiscastSettings(warehouse_path="s3://fiscast-prod/warehouse")
+    assert s1.resolved_catalog_uri() == s1_alias.resolved_catalog_uri()
+    assert s1.resolved_mlflow_tracking_uri() == s1_alias.resolved_mlflow_tracking_uri()
     assert s1.resolved_catalog_uri() != s2.resolved_catalog_uri()
     assert s1.resolved_mlflow_tracking_uri() != s2.resolved_mlflow_tracking_uri()
