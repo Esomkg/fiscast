@@ -15,6 +15,7 @@ from fiscast.lakehouse.tables import (
     read_table_as_pandas,
 )
 from fiscast.pipeline.ingest import run_ingestion
+from fiscast.training.ray_trainer import run_ray_training
 
 app = typer.Typer(help="Fiscast: Government Treasury & Tax Receipt Forecasting MLOps CLI.")
 
@@ -25,8 +26,16 @@ def _parse_iso_date(value: str | None) -> date | None:
     return date.fromisoformat(value)
 
 
-def _make_settings(warehouse_path: str | None) -> FiscastSettings:
-    return FiscastSettings(**({"warehouse_path": warehouse_path} if warehouse_path else {}))
+def _make_settings(
+    warehouse_path: str | None,
+    mlflow_tracking_uri: str | None = None,
+) -> FiscastSettings:
+    kwargs: dict[str, str] = {}
+    if warehouse_path:
+        kwargs["warehouse_path"] = warehouse_path
+    if mlflow_tracking_uri:
+        kwargs["mlflow_tracking_uri"] = mlflow_tracking_uri
+    return FiscastSettings(**kwargs)
 
 
 @app.command()
@@ -76,7 +85,9 @@ def build_features(
 @app.command()
 def backtest(
     model: str = typer.Option(
-        "all", "--model", help="Baseline model to evaluate: seasonal_naive, ets, or all."
+        "all",
+        "--model",
+        help="Model to evaluate: seasonal_naive, ets, lightgbm_quantile, or all.",
     ),
     folds: int = typer.Option(4, "--folds", help="Number of rolling-origin folds per series."),
     horizon: int = typer.Option(5, "--horizon", help="Forecast horizon in business days."),
@@ -89,11 +100,13 @@ def backtest(
 ) -> None:
     """Run expanding-window rolling-origin backtesting on gold.daily_tax_features."""
     if model == "all":
-        model_names: list[ModelName] = ["seasonal_naive", "ets"]
-    elif model in ("seasonal_naive", "ets"):
+        model_names: list[ModelName] = ["seasonal_naive", "ets", "lightgbm_quantile"]
+    elif model in ("seasonal_naive", "ets", "lightgbm_quantile"):
         model_names = [model]  # type: ignore[list-item]
     else:
-        raise typer.BadParameter("model must be one of: seasonal_naive, ets, all")
+        raise typer.BadParameter(
+            "model must be one of: seasonal_naive, ets, lightgbm_quantile, all"
+        )
 
     settings = _make_settings(warehouse_path)
     catalog = load_iceberg_catalog(settings)
@@ -109,6 +122,39 @@ def backtest(
         n_folds=folds,
         horizon=horizon,
         min_train_size=min_train_size,
+    )
+    typer.echo(report.model_dump_json(indent=2))
+
+
+@app.command()
+def train(
+    folds: int = typer.Option(4, "--folds", help="Rolling-origin CV folds per series."),
+    horizon: int = typer.Option(5, "--horizon", help="Forecast horizon in business days."),
+    min_train_size: int = typer.Option(
+        15, "--min-train-size", help="Minimum training observations per series."
+    ),
+    use_ray: bool = typer.Option(
+        True, "--use-ray/--no-ray", help="Parallelize per-series training with Ray."
+    ),
+    num_cpus: int | None = typer.Option(
+        None, "--num-cpus", help="Optional CPU cap for the local Ray runtime."
+    ),
+    mlflow_tracking_uri: str | None = typer.Option(
+        None, "--mlflow-tracking-uri", help="Override MLflow tracking URI."
+    ),
+    warehouse_path: str | None = typer.Option(
+        None, "--warehouse-path", help="Override local or S3 Iceberg warehouse path."
+    ),
+) -> None:
+    """Train Ray-parallelized LightGBM Quantile models, reconcile hierarchy, and log to MLflow."""
+    settings = _make_settings(warehouse_path, mlflow_tracking_uri=mlflow_tracking_uri)
+    report = run_ray_training(
+        n_folds=folds,
+        horizon=horizon,
+        min_train_size=min_train_size,
+        use_ray=use_ray,
+        num_cpus=num_cpus,
+        settings=settings,
     )
     typer.echo(report.model_dump_json(indent=2))
 
