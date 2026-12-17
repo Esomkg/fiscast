@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
-from pathlib import Path
+from importlib import resources
 
 import duckdb
 import pandas as pd
@@ -17,9 +17,13 @@ from fiscast.lakehouse.tables import (
 )
 from fiscast.quality.schemas import validate_gold_tax_features
 
-SQL_MODEL_PATH = (
-    Path(__file__).resolve().parents[2] / "dbt" / "models" / "gold" / "daily_tax_features.sql"
-)
+
+def _load_gold_feature_sql() -> str:
+    return (
+        resources.files("fiscast.features.sql")
+        .joinpath("daily_tax_features.sql")
+        .read_text(encoding="utf-8")
+    )
 
 
 class FeatureBuildReport(BaseModel):
@@ -36,7 +40,7 @@ def build_gold_features(silver_df: pd.DataFrame) -> pd.DataFrame:
     if silver_df.empty:
         raise ValueError("Cannot build gold features from an empty silver dataframe.")
 
-    sql = SQL_MODEL_PATH.read_text(encoding="utf-8")
+    sql = _load_gold_feature_sql()
     con = duckdb.connect()
     try:
         con.register("silver_daily_tax_cashflow", silver_df)

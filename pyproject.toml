@@ -36,6 +36,9 @@ fiscast = "fiscast.cli:app"
 [tool.setuptools.packages.find]
 include = ["fiscast*"]
 
+[tool.setuptools.package-data]
+"fiscast.features.sql" = ["*.sql"]
+
 [tool.ruff]
 target-version = "py310"
 line-length = 100
