@@ -16,7 +16,11 @@ from fiscast.lakehouse.tables import (
     overwrite_date_window,
 )
 from fiscast.models.baselines import QuantileForecast
-from fiscast.models.lgbm_quantile import LightGBMQuantileConfig, LightGBMQuantileModel
+from fiscast.models.lgbm_quantile import (
+    LightGBMQuantileConfig,
+    LightGBMQuantileModel,
+    _origin_history_features,
+)
 from fiscast.models.reconciliation import reconcile_bottom_up
 from fiscast.training.ray_trainer import (
     _prepare_series_inputs,
@@ -211,3 +215,32 @@ def test_prepare_series_inputs_skips_us_federal_holidays():
         "2026-12-30",
         "2026-12-31",
     ]
+
+
+def test_same_dow_lag_matches_actual_weekday_even_across_holidays():
+    # Mon Dec 14 .. Fri Dec 18, then Mon Dec 21 .. Thu Dec 24 (Christmas Fri Dec 25 skipped)
+    dates_hist = pd.DatetimeIndex(
+        [
+            "2026-12-14",  # Mon = 100
+            "2026-12-15",  # Tue = 200
+            "2026-12-16",  # Wed = 300
+            "2026-12-17",  # Thu = 400
+            "2026-12-18",  # Fri = 500
+        ]
+    )
+    y_hist = np.array([100.0, 200.0, 300.0, 400.0, 500.0])
+    # Predicting Monday Dec 21 from Friday Dec 18 close (h=1): same_dow_lag must be Monday (100.0)
+    feats_mon = _origin_history_features(
+        y_hist, dates_hist, pd.Timestamp("2026-12-21"), horizon_step=1
+    )
+    assert feats_mon[2] == pytest.approx(100.0)
+
+    # Now add a holiday gap (missing Wednesday) and predict next Monday Dec 28
+    dates_gap = pd.DatetimeIndex(
+        ["2026-12-21", "2026-12-22", "2026-12-24"]  # Mon=111, Tue=222, Thu=444
+    )
+    y_gap = np.array([111.0, 222.0, 444.0])
+    feats_gap_mon = _origin_history_features(
+        y_gap, dates_gap, pd.Timestamp("2026-12-28"), horizon_step=1
+    )
+    assert feats_gap_mon[2] == pytest.approx(111.0)

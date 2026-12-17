@@ -6,8 +6,12 @@ from typing import Any
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
+from pandas.tseries.holiday import USFederalHolidayCalendar
+from pandas.tseries.offsets import CustomBusinessDay
 
 from fiscast.models.baselines import QuantileForecast, SeasonalNaiveQuantileModel
+
+US_TREASURY_BDAY = CustomBusinessDay(calendar=USFederalHolidayCalendar())
 
 FEATURE_NAMES: tuple[str, ...] = (
     "horizon_step",
@@ -53,16 +57,18 @@ def _tax_calendar_features(dt: pd.Timestamp) -> tuple[float, ...]:
     )
 
 
-def _origin_history_features(y_hist: np.ndarray, horizon_step: int) -> tuple[float, ...]:
+def _origin_history_features(
+    y_hist: np.ndarray,
+    dates_hist: pd.DatetimeIndex,
+    target_date: pd.Timestamp,
+    horizon_step: int,
+) -> tuple[float, ...]:
     """Extract point-in-time lag/rolling features strictly from y_hist (values <= origin)."""
     n = y_hist.size
     last_val = float(y_hist[-1])
-    # Most recent same-business-weekday observation known at origin
-    steps_back = (5 - (horizon_step % 5)) % 5
-    if steps_back == 0:
-        steps_back = 5
-    same_dow_idx = n - steps_back
-    same_dow_lag = float(y_hist[same_dow_idx]) if same_dow_idx >= 0 else last_val
+    # Most recent historical observation on the same weekday as target_date (handles holidays/gaps)
+    same_dow_matches = np.flatnonzero(dates_hist.dayofweek == target_date.dayofweek)
+    same_dow_lag = float(y_hist[same_dow_matches[-1]]) if same_dow_matches.size > 0 else last_val
 
     lag_1d = float(y_hist[-2]) if n >= 2 else np.nan
     lag_5d = float(y_hist[-6]) if n >= 6 else np.nan
@@ -103,10 +109,13 @@ def _build_direct_supervised_matrix(
 
     for origin in range(min_origin, n - 1):
         y_hist = values[: origin + 1]
+        dates_hist = dates[: origin + 1]
         max_h = min(max_horizon, n - 1 - origin)
         for h in range(1, max_h + 1):
             target_dt = dates[origin + h]
-            feat = _origin_history_features(y_hist, h) + _tax_calendar_features(target_dt)
+            feat = _origin_history_features(y_hist, dates_hist, target_dt, h) + (
+                _tax_calendar_features(target_dt)
+            )
             rows.append(feat)
             targets.append(float(values[origin + h]))
 
@@ -136,6 +145,7 @@ class LightGBMQuantileModel:
         self._boosters: dict[float, lgb.Booster] = {}
         self._fallback: SeasonalNaiveQuantileModel | None = None
         self._history: np.ndarray = np.array([], dtype=float)
+        self._history_dates: pd.DatetimeIndex | None = None
         self._last_date: pd.Timestamp | None = None
 
     def fit(
@@ -149,11 +159,12 @@ class LightGBMQuantileModel:
         self._history = arr.copy()
 
         if dates is None:
-            dt_index = pd.bdate_range("2025-01-02", periods=arr.size)
+            dt_index = pd.date_range("2025-01-02", periods=arr.size, freq=US_TREASURY_BDAY)
         else:
             dt_index = pd.DatetimeIndex(pd.to_datetime(dates))
             if len(dt_index) != arr.size:
                 raise ValueError("dates length must match y length")
+        self._history_dates = dt_index
         self._last_date = dt_index[-1]
 
         X, target = _build_direct_supervised_matrix(arr, dt_index, self.config.max_horizon)
@@ -201,7 +212,7 @@ class LightGBMQuantileModel:
     ) -> QuantileForecast:
         if horizon <= 0:
             raise ValueError("horizon must be positive")
-        if self._history.size == 0 or self._last_date is None:
+        if self._history.size == 0 or self._last_date is None or self._history_dates is None:
             raise RuntimeError("Model must be fit before calling predict()")
 
         if self._fallback is not None or not self._boosters:
@@ -211,8 +222,10 @@ class LightGBMQuantileModel:
             return fallback.predict(horizon)
 
         if future_dates is None:
-            target_dates = pd.bdate_range(
-                self._last_date + pd.tseries.offsets.BDay(1), periods=horizon
+            target_dates = pd.date_range(
+                self._last_date + US_TREASURY_BDAY,
+                periods=horizon,
+                freq=US_TREASURY_BDAY,
             )
         else:
             target_dates = pd.DatetimeIndex(pd.to_datetime(future_dates))
@@ -220,7 +233,8 @@ class LightGBMQuantileModel:
                 raise ValueError("future_dates length must equal horizon")
 
         feat_rows = [
-            _origin_history_features(self._history, h) + _tax_calendar_features(target_dates[h - 1])
+            _origin_history_features(self._history, self._history_dates, target_dates[h - 1], h)
+            + _tax_calendar_features(target_dates[h - 1])
             for h in range(1, horizon + 1)
         ]
         X_pred = np.asarray(feat_rows, dtype=float)
