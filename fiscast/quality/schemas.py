@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import date
 
 import numpy as np
@@ -166,26 +167,41 @@ def validate_freshness(
     return business_days_lag
 
 
+_RE_NON_WITHHELD = re.compile(r"\b(?:non|not)[\s-]+withheld\b")
+_RE_WITHHELD = re.compile(r"\b(?:withheld|employment|payroll)\b")
+_RE_UNEMPLOYMENT = re.compile(r"\bunemployment\b")
+_RE_CORPORATE = re.compile(r"\bcorporate\b")
+_RE_INDIVIDUAL = re.compile(r"\bindividual\b")
+_RE_TAX = re.compile(r"\btax(?:es)?\b")
+_RE_CUSTOMS_EXCISE = re.compile(r"\b(?:customs|excise|tariff)\b")
+_RE_IRS = re.compile(r"\birs\b")
+_RE_FTD = re.compile(r"\bftd(?:'s|s)?\b")
+_RE_TAX_REFUND = re.compile(r"\btax\s+refunds?\b")
+_RE_BUSINESS = re.compile(r"\b(?:business|corporate)\b")
+
+
 def classify_tax_bucket(transaction_catg: str, transaction_type: str) -> str:
     """Map raw Treasury DTS transaction categories into stable forecasting buckets."""
     cat = (transaction_catg or "").lower()
     if transaction_type == "Deposits":
-        if "withheld" in cat or "employment" in cat or "payroll" in cat:
-            return "withheld_income_employment_tax"
-        if "corporate" in cat and "tax" in cat:
-            return "corporate_income_tax"
-        if ("individual" in cat or "non withheld" in cat or "non-withheld" in cat) and "tax" in cat:
+        if _RE_NON_WITHHELD.search(cat):
             return "individual_non_withheld_tax"
-        if "customs" in cat or "excise" in cat or "tariff" in cat:
+        if _RE_WITHHELD.search(cat) and not _RE_UNEMPLOYMENT.search(cat):
+            return "withheld_income_employment_tax"
+        if _RE_CORPORATE.search(cat) and _RE_TAX.search(cat):
+            return "corporate_income_tax"
+        if _RE_INDIVIDUAL.search(cat) and _RE_TAX.search(cat):
+            return "individual_non_withheld_tax"
+        if _RE_CUSTOMS_EXCISE.search(cat):
             return "customs_and_excise_tax"
-        if "irs" in cat or "tax" in cat:
+        if _RE_IRS.search(cat) or _RE_TAX.search(cat) or _RE_FTD.search(cat):
             return "other_tax_deposits"
         return "non_tax_deposits"
 
-    if "tax refund" in cat and "individual" in cat:
+    if _RE_TAX_REFUND.search(cat) and _RE_INDIVIDUAL.search(cat):
         return "individual_tax_refunds"
-    if "tax refund" in cat and ("business" in cat or "corporate" in cat):
+    if _RE_TAX_REFUND.search(cat) and _RE_BUSINESS.search(cat):
         return "business_tax_refunds"
-    if "tax refund" in cat or "irs" in cat:
+    if _RE_TAX_REFUND.search(cat) or _RE_IRS.search(cat):
         return "other_tax_refunds"
     return "non_tax_withdrawals"

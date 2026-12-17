@@ -81,3 +81,18 @@ def test_classify_tax_bucket_maps_major_categories():
         classify_tax_bucket("Dept of Agriculture (USDA) - misc", "Deposits")
         == "non_tax_deposits"
     )
+    assert (
+        classify_tax_bucket("Individual Income and Employment Taxes, Not Withheld", "Deposits")
+        == "individual_non_withheld_tax"
+    )
+    assert (
+        classify_tax_bucket("Non Withheld Individual Income Taxes", "Deposits")
+        == "individual_non_withheld_tax"
+    )
+    assert classify_tax_bucket("Unemployment Insurance", "Deposits") == "non_tax_deposits"
+    assert classify_tax_bucket("Dept of Veterans Affairs", "Deposits") == "non_tax_deposits"
+    assert (
+        classify_tax_bucket("Dept of Veterans Affairs - Benefits", "Withdrawals")
+        == "non_tax_withdrawals"
+    )
+    assert classify_tax_bucket("Cash FTD's Received", "Deposits") == "other_tax_deposits"
