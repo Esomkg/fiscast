@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Literal
+from urllib.parse import unquote, urlparse
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -30,6 +31,10 @@ class FiscastSettings(BaseSettings):
     def resolved_catalog_uri(self) -> str:
         if self.catalog_uri:
             return self.catalog_uri
-        resolved = Path(self.warehouse_path).expanduser().resolve()
+        if self.warehouse_path.startswith("file://"):
+            parsed = urlparse(self.warehouse_path)
+            resolved = Path(unquote(parsed.path)).expanduser().resolve()
+        else:
+            resolved = Path(self.warehouse_path).expanduser().resolve()
         resolved.mkdir(parents=True, exist_ok=True)
         return f"sqlite:///{resolved / 'catalog.db'}"

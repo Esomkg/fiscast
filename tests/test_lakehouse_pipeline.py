@@ -194,3 +194,11 @@ def test_backfill_idempotent_rerun_and_incremental(tmp_path: Path):
     assert final_summary[RAW_DEPOSITS_TABLE]["max_date"] == "2026-12-15"
     assert final_summary[RAW_OPERATING_CASH_TABLE]["row_count"] == 2
     assert final_summary[SILVER_TAX_CASHFLOW_TABLE]["row_count"] == 3
+
+
+def test_file_uri_warehouse_opens_same_catalog(tmp_path: Path):
+    wh_dir = (tmp_path / "warehouse").resolve()
+    path_settings = FiscastSettings(warehouse_path=str(wh_dir))
+    uri_settings = FiscastSettings(warehouse_path=wh_dir.as_uri())
+    assert uri_settings.resolved_catalog_uri() == path_settings.resolved_catalog_uri()
+    assert uri_settings.resolved_warehouse_uri() == path_settings.resolved_warehouse_uri()
