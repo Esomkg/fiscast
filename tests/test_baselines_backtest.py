@@ -119,3 +119,45 @@ def test_rolling_backtest_aligns_sparse_series_to_reporting_calendar():
     )
     assert report.models[0].series_evaluated == 2
     assert report.models[0].total_predictions == 2 * 2 * 5
+
+
+def test_rolling_backtest_does_not_fabricate_pre_reporting_zeroes():
+    """A tax bucket introduced late in the backfill must not be zero-filled before its start."""
+    dates = pd.bdate_range("2023-01-03", periods=40)
+    rows = []
+    for i, dt in enumerate(dates):
+        rows.append(
+            {
+                "record_date": dt,
+                "tax_bucket": "other_federal_cashflow",
+                "transaction_type": "Deposits",
+                "amount_usd_millions": 5000.0 + i,
+                "net_cashflow_usd_millions": 5000.0 + i,
+                "record_fiscal_year": 2023,
+                "record_fiscal_quarter": 2,
+            }
+        )
+        # Newly reported bucket starting on day 30: only 10 days of real history (< 15 + 5)
+        if i >= 30:
+            rows.append(
+                {
+                    "record_date": dt,
+                    "tax_bucket": "corporate_income_tax",
+                    "transaction_type": "Deposits",
+                    "amount_usd_millions": 800.0,
+                    "net_cashflow_usd_millions": 800.0,
+                    "record_fiscal_year": 2023,
+                    "record_fiscal_quarter": 2,
+                }
+            )
+
+    gold_df = build_gold_features(pd.DataFrame(rows))
+    report = run_rolling_backtest(
+        gold_df,
+        model_names=["seasonal_naive"],
+        n_folds=2,
+        horizon=5,
+        min_train_size=15,
+    )
+    assert report.models[0].series_evaluated == 1
+    assert report.models[0].total_predictions == 1 * 2 * 5

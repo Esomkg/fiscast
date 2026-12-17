@@ -67,11 +67,17 @@ def run_rolling_backtest(
         series_evaluated = 0
 
         for _, group in df.groupby(["tax_bucket", "transaction_type"], sort=True):
-            # Reindex onto the complete Treasury reporting-day calendar so missing days
-            # are filled with 0.0 and folds never stretch beyond `horizon` reporting days.
+            # Reindex only across the series' active reporting span [first_date, last_date]
+            # so missing reporting days become 0.0 without fabricating pre-reporting history
+            # (e.g. before Treasury began reporting a tax category separately).
+            first_date = group["record_date"].min()
+            last_date = group["record_date"].max()
+            series_dates = all_reporting_dates[
+                (all_reporting_dates >= first_date) & (all_reporting_dates <= last_date)
+            ]
             aligned = (
                 group.set_index("record_date")["amount_usd_millions"]
-                .reindex(all_reporting_dates, fill_value=0.0)
+                .reindex(series_dates, fill_value=0.0)
             )
             values = aligned.to_numpy(dtype=float)
             dates = aligned.index.to_numpy()
