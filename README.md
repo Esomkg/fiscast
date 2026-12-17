@@ -15,20 +15,26 @@ Fiscast forecasts daily and monthly U.S. federal tax collections, tax refund out
 | **Serving** | FastAPI + Mangum on **AWS Lambda** (Container Image) + DynamoDB cache + CI-tested `kind`/Argo Rollouts |
 | **Online Loop** | EventBridge Scheduler + Step Functions daily actuals scoring + CloudWatch EMF + Terraform ($1 Budget alert) |
 
-## Quick Start (M1: Lakehouse & Ingestion)
+## Quick Start (M1–M2: Lakehouse, Features & Probabilistic Baselines)
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 
-# Backfill a date window from the live U.S. Treasury Fiscal Data API into Apache Iceberg
-fiscast ingest --start-date 2026-12-01 --end-date 2026-12-16
+# 1. Backfill live U.S. Treasury Daily Statements into Apache Iceberg (raw + silver)
+fiscast ingest --start-date 2026-10-01 --end-date 2026-12-16
 
-# Run idempotent daily incremental ingestion with freshness check
+# 2. Run idempotent daily incremental ingestion with freshness check
 fiscast ingest --incremental --check-freshness
 
-# Inspect Iceberg snapshots and DuckDB row/date summaries
+# 3. Build zero-leakage point-in-time gold features (dbt SQL -> DuckDB -> Iceberg gold)
+fiscast build-features
+
+# 4. Run expanding-window rolling-origin backtest (Seasonal Naive & ETS P10/P50/P90)
+fiscast backtest --model all --folds 4 --horizon 5
+
+# 5. Inspect Iceberg snapshots and DuckDB row/date summaries
 fiscast status
 ```
 
@@ -41,8 +47,8 @@ pytest -v
 
 ## Roadmap
 
-- **M1 (Current):** U.S. Treasury Fiscal Data API ingestor -> Apache Iceberg (`raw` / `silver`) + Pandera schema & freshness checks + DuckDB summary + CI.
-- **M2:** dbt point-in-time feature pipeline + Seasonal Naive & ETS probabilistic baselines.
+- **M1 (Done):** U.S. Treasury Fiscal Data API ingestor -> Apache Iceberg (`raw` / `silver`) + Pandera schema & freshness checks + DuckDB summary + CI.
+- **M2 (Current):** dbt point-in-time feature pipeline (`gold.daily_tax_features`) + zero-leakage tests + Seasonal Naive & ETS probabilistic baselines with rolling-origin backtesting.
 - **M3:** Ray-parallelized LightGBM Quantile + hierarchical reconciliation + MLflow lineage.
 - **M4:** GitHub Actions rolling-origin backtest promotion gate + automated Model Cards.
 - **M5:** PyTorch Temporal Fusion Transformer challenger + champion/challenger selection.

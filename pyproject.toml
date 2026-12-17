@@ -17,10 +17,14 @@ dependencies = [
     "pydantic>=2.8.0",
     "pydantic-settings>=2.4.0",
     "pyiceberg[sql-sqlite]>=0.7.1",
+    "statsmodels>=0.14.0",
     "typer>=0.12.0",
 ]
 
 [project.optional-dependencies]
+dbt = [
+    "dbt-duckdb>=1.8.0",
+]
 dev = [
     "pytest>=8.3.0",
     "ruff>=0.6.0",
@@ -31,6 +35,9 @@ fiscast = "fiscast.cli:app"
 
 [tool.setuptools.packages.find]
 include = ["fiscast*"]
+
+[tool.setuptools.package-data]
+"fiscast.features.sql" = ["*.sql"]
 
 [tool.ruff]
 target-version = "py310"

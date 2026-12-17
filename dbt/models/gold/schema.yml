@@ -1,0 +1,23 @@
+version: 2
+
+models:
+  - name: daily_tax_features
+    description: "Point-in-time gold feature table for daily Treasury tax cashflow forecasting."
+    columns:
+      - name: record_date
+        tests:
+          - not_null
+      - name: tax_bucket
+        tests:
+          - not_null
+      - name: transaction_type
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["Deposits", "Withdrawals"]
+      - name: amount_usd_millions
+        tests:
+          - not_null
+      - name: day_of_week
+        tests:
+          - not_null

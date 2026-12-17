@@ -87,6 +87,49 @@ SILVER_TAX_CASHFLOW_SCHEMA = pa.DataFrameSchema(
 )
 
 
+GOLD_TAX_FEATURES_SCHEMA = pa.DataFrameSchema(
+    columns={
+        "record_date": pa.Column("datetime64[ns]", nullable=False, coerce=True),
+        "tax_bucket": pa.Column(str, nullable=False, coerce=True),
+        "transaction_type": pa.Column(
+            str,
+            checks=pa.Check.isin(["Deposits", "Withdrawals"]),
+            nullable=False,
+            coerce=True,
+        ),
+        "amount_usd_millions": pa.Column(float, nullable=False, coerce=True),
+        "net_cashflow_usd_millions": pa.Column(float, nullable=False, coerce=True),
+        "lag_1d": pa.Column(float, nullable=True, coerce=True),
+        "lag_5d": pa.Column(float, nullable=True, coerce=True),
+        "lag_20d": pa.Column(float, nullable=True, coerce=True),
+        "rolling_mean_5d": pa.Column(float, nullable=True, coerce=True),
+        "rolling_std_5d": pa.Column(float, nullable=True, coerce=True),
+        "rolling_mean_20d": pa.Column(float, nullable=True, coerce=True),
+        "rolling_std_20d": pa.Column(float, nullable=True, coerce=True),
+        "day_of_week": pa.Column(int, checks=pa.Check.in_range(1, 7), nullable=False, coerce=True),
+        "day_of_month": pa.Column(
+            int, checks=pa.Check.in_range(1, 31), nullable=False, coerce=True
+        ),
+        "month": pa.Column(int, checks=pa.Check.in_range(1, 12), nullable=False, coerce=True),
+        "is_month_end_window": pa.Column(bool, nullable=False, coerce=True),
+        "is_quarter_end_window": pa.Column(bool, nullable=False, coerce=True),
+        "days_to_april_15": pa.Column(int, nullable=False, coerce=True),
+        "is_quarterly_estimated_tax_window": pa.Column(bool, nullable=False, coerce=True),
+        "is_fiscal_year_end_window": pa.Column(bool, nullable=False, coerce=True),
+    },
+    unique=["record_date", "tax_bucket", "transaction_type"],
+    strict=False,
+    coerce=True,
+    checks=[
+        pa.Check(lambda df: len(df) > 0, error="gold tax features dataframe must not be empty"),
+    ],
+)
+
+
+def validate_gold_tax_features(df: pd.DataFrame) -> pd.DataFrame:
+    return GOLD_TAX_FEATURES_SCHEMA.validate(df, lazy=True)
+
+
 def _normalize_numeric(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
     out = df.copy()
     for col in cols:
