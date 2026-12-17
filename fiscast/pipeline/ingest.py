@@ -40,13 +40,17 @@ class IngestionRunReport(BaseModel):
 def build_silver_tax_cashflow(deposits_raw: pd.DataFrame) -> pd.DataFrame:
     """Aggregate raw DTS line-item deposits/withdrawals into curated daily tax buckets.
 
-    Excludes Treasury summary total rows (where transaction_catg is null or account_type
-    indicates a Total row) to prevent double-counting.
+    Excludes Treasury summary/subtotal rows (where transaction_catg is null or starts with
+    Total/Sub-Total, or account_type indicates a Total row) to prevent double-counting.
     """
-    is_total = deposits_raw["transaction_catg"].isna() | deposits_raw["account_type"].str.contains(
-        "Total", case=False, na=False
+    catg = deposits_raw["transaction_catg"]
+    acct = deposits_raw["account_type"]
+    is_summary_row = (
+        catg.isna()
+        | acct.str.contains(r"\b(?:sub-?total|total)\b", case=False, na=False, regex=True)
+        | catg.str.contains(r"^\s*(?:sub-?total|total)\b", case=False, na=False, regex=True)
     )
-    df = deposits_raw.loc[~is_total].copy()
+    df = deposits_raw.loc[~is_summary_row].copy()
     df["tax_bucket"] = [
         classify_tax_bucket(cat, ttype)
         for cat, ttype in zip(df["transaction_catg"], df["transaction_type"], strict=True)

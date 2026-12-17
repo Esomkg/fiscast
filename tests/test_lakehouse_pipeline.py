@@ -86,6 +86,19 @@ def _make_stub_frames() -> tuple[pd.DataFrame, pd.DataFrame]:
                 "record_fiscal_quarter": "1",
             },
             {
+                "record_date": "2026-12-14",
+                "account_type": "Treasury General Account (TGA)",
+                "transaction_type": "Deposits",
+                "transaction_catg": "Sub-Total Deposits",
+                "transaction_catg_desc": None,
+                "transaction_today_amt": "10000",
+                "transaction_mtd_amt": "100000",
+                "transaction_fytd_amt": "500000",
+                "src_line_nbr": "79",
+                "record_fiscal_year": "2027",
+                "record_fiscal_quarter": "1",
+            },
+            {
                 "record_date": "2026-12-15",
                 "account_type": "Treasury General Account (TGA)",
                 "transaction_type": "Deposits",
@@ -145,7 +158,7 @@ def test_backfill_idempotent_rerun_and_incremental(tmp_path: Path):
         client=client,
     )
     assert r1.mode == "backfill"
-    assert r1.raw_deposits_rows == 3
+    assert r1.raw_deposits_rows == 4
     assert r1.silver_tax_cashflow_rows == 2
 
     # 2. Re-running the exact same backfill window must be idempotent (zero duplicates)
@@ -159,7 +172,7 @@ def test_backfill_idempotent_rerun_and_incremental(tmp_path: Path):
     assert r2.raw_deposits_snapshot_id != r1.raw_deposits_snapshot_id
     catalog = load_iceberg_catalog(settings)
     summary_after_rerun = get_warehouse_summary(catalog)
-    assert summary_after_rerun[RAW_DEPOSITS_TABLE]["row_count"] == 3
+    assert summary_after_rerun[RAW_DEPOSITS_TABLE]["row_count"] == 4
     assert summary_after_rerun[SILVER_TAX_CASHFLOW_TABLE]["row_count"] == 2
 
     # 3. Incremental run picks up 2026-12-15 with lookback overlap & freshness check
@@ -176,7 +189,7 @@ def test_backfill_idempotent_rerun_and_incremental(tmp_path: Path):
     assert r3.freshness_business_days_lag == 2
 
     final_summary = get_warehouse_summary(catalog)
-    assert final_summary[RAW_DEPOSITS_TABLE]["row_count"] == 4
+    assert final_summary[RAW_DEPOSITS_TABLE]["row_count"] == 5
     assert final_summary[RAW_DEPOSITS_TABLE]["min_date"] == "2026-12-14"
     assert final_summary[RAW_DEPOSITS_TABLE]["max_date"] == "2026-12-15"
     assert final_summary[RAW_OPERATING_CASH_TABLE]["row_count"] == 2
