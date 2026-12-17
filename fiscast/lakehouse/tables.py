@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlparse
 
 import duckdb
 import pandas as pd
@@ -150,6 +152,21 @@ def _to_arrow_for_table(df: pd.DataFrame, table_id: str) -> pa.Table:
     return pa.Table.from_arrays(arrays, schema=pa.schema(arrow_fields))
 
 
+def _write_local_version_hint(metadata_location: str) -> None:
+    """Write metadata/version-hint.text for local SQL catalogs so DuckDB iceberg_scan works."""
+    parsed = urlparse(metadata_location)
+    if parsed.scheme not in ("", "file"):
+        return
+    meta_path = Path(unquote(parsed.path)) if parsed.scheme == "file" else Path(metadata_location)
+    if not meta_path.exists():
+        return
+    stem = meta_path.name.removesuffix(".metadata.json")
+    hint_path = meta_path.parent / "version-hint.text"
+    tmp_path = meta_path.parent / f".version-hint-{meta_path.name}.tmp"
+    tmp_path.write_text(stem, encoding="utf-8")
+    tmp_path.replace(hint_path)
+
+
 def overwrite_date_window(catalog: Catalog, table_id: str, df: pd.DataFrame) -> int:
     """Idempotently overwrite df's date window and return the new Iceberg snapshot ID."""
     ensure_tables(catalog)
@@ -168,6 +185,7 @@ def overwrite_date_window(catalog: Catalog, table_id: str, df: pd.DataFrame) -> 
     snapshot = table.current_snapshot()
     if snapshot is None:
         raise RuntimeError(f"Expected Iceberg snapshot after overwrite on {table_id}")
+    _write_local_version_hint(table.metadata_location)
     return int(snapshot.snapshot_id)
 
 
