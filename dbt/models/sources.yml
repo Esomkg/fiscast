@@ -1,0 +1,9 @@
+version: 2
+
+sources:
+  - name: fiscast_silver
+    meta:
+      external_location: "iceberg_scan('{{ env_var('FISCAST_SILVER_ICEBERG_PATH', '../data/warehouse/silver.db/daily_tax_cashflow') }}', allow_moved_paths=true)"
+    tables:
+      - name: silver_daily_tax_cashflow
+        description: "Curated daily Treasury tax cashflow Iceberg table written by `fiscast ingest`."

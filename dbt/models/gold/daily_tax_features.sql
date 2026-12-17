@@ -11,7 +11,7 @@ WITH base AS (
         CAST(net_cashflow_usd_millions AS DOUBLE) AS net_cashflow_usd_millions,
         CAST(record_fiscal_year AS BIGINT) AS record_fiscal_year,
         CAST(record_fiscal_quarter AS BIGINT) AS record_fiscal_quarter
-    FROM silver_daily_tax_cashflow
+    FROM {{ source('fiscast_silver', 'silver_daily_tax_cashflow') }}
 ),
 windowed AS (
     SELECT
