@@ -1,6 +1,7 @@
 from datetime import date
 
 import httpx
+import pandas as pd
 import pytest
 
 from fiscast.config import FiscastSettings
@@ -67,7 +68,7 @@ def test_fetch_dataset_paginates_and_cleans_null_strings():
     expected_filter = "record_date:gte:2026-12-15,record_date:lte:2026-12-15"
     assert expected_filter in requests_seen[0].url.params["filter"]
     assert len(df) == 2
-    assert df.loc[0, "transaction_catg_desc"] is None
+    assert pd.isna(df.loc[0, "transaction_catg_desc"])
     assert df.loc[1, "transaction_catg_desc"] == "EFT"
 
 

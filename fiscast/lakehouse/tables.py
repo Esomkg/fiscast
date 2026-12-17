@@ -109,7 +109,10 @@ def _to_arrow_for_table(df: pd.DataFrame, table_id: str) -> pa.Table:
             pa_type = pa.string()
 
         arrow_fields.append(pa.field(col_name, pa_type, nullable=not field.required))
-        arrays.append(pa.array(series.tolist(), type=pa_type))
+        values = [None if pd.isna(v) else v for v in series.tolist()]
+        if pa.types.is_string(pa_type):
+            values = [None if v is None else str(v) for v in values]
+        arrays.append(pa.array(values, type=pa_type))
 
     return pa.Table.from_arrays(arrays, schema=pa.schema(arrow_fields))
 
