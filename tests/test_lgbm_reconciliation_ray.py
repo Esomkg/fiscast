@@ -18,7 +18,11 @@ from fiscast.lakehouse.tables import (
 from fiscast.models.baselines import QuantileForecast
 from fiscast.models.lgbm_quantile import LightGBMQuantileConfig, LightGBMQuantileModel
 from fiscast.models.reconciliation import reconcile_bottom_up
-from fiscast.training.ray_trainer import _redact_uri_credentials, run_ray_training
+from fiscast.training.ray_trainer import (
+    _prepare_series_inputs,
+    _redact_uri_credentials,
+    run_ray_training,
+)
 
 
 def _make_tax_calendar_silver(n_days: int = 90) -> pd.DataFrame:
@@ -185,3 +189,25 @@ def test_redact_uri_credentials_strips_database_secrets():
     assert "supersecret" not in redacted
     assert redacted == "postgresql://***@db.internal:5432/mlflow"
     assert _redact_uri_credentials("sqlite:////tmp/mlflow.db") == "sqlite:////tmp/mlflow.db"
+
+
+def test_prepare_series_inputs_skips_us_federal_holidays():
+    df = pd.DataFrame(
+        [
+            {
+                "record_date": pd.Timestamp("2026-12-23"),
+                "tax_bucket": "corporate_income_tax",
+                "transaction_type": "Deposits",
+                "amount_usd_millions": 500.0,
+            }
+        ]
+    )
+    _, future_dates = _prepare_series_inputs(df, horizon=5)
+    assert "2026-12-25" not in future_dates
+    assert future_dates == [
+        "2026-12-24",
+        "2026-12-28",
+        "2026-12-29",
+        "2026-12-30",
+        "2026-12-31",
+    ]

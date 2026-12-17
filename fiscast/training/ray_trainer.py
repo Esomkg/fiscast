@@ -12,6 +12,8 @@ import numpy as np
 import pandas as pd
 import ray
 from mlflow.tracking import MlflowClient
+from pandas.tseries.holiday import USFederalHolidayCalendar
+from pandas.tseries.offsets import CustomBusinessDay
 from pydantic import BaseModel
 
 from fiscast.config import FiscastSettings
@@ -140,6 +142,9 @@ def _train_and_backtest_series_remote(
     )
 
 
+US_TREASURY_BDAY = CustomBusinessDay(calendar=USFederalHolidayCalendar())
+
+
 def _prepare_series_inputs(
     gold_df: pd.DataFrame,
     horizon: int,
@@ -149,9 +154,10 @@ def _prepare_series_inputs(
     df = df.sort_values(["tax_bucket", "transaction_type", "record_date"])
     all_reporting_dates = pd.DatetimeIndex(sorted(df["record_date"].unique()))
 
-    future_dates = pd.bdate_range(
-        all_reporting_dates[-1] + pd.tseries.offsets.BDay(1),
+    future_dates = pd.date_range(
+        all_reporting_dates[-1] + US_TREASURY_BDAY,
         periods=horizon,
+        freq=US_TREASURY_BDAY,
     )
     future_dates_iso = [dt.strftime("%Y-%m-%d") for dt in future_dates]
 
