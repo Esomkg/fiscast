@@ -9,6 +9,7 @@ from fiscast.models.reconciliation import (
     ReconciledSeriesForecast,
     reconcile_bottom_up,
 )
+from fiscast.models.tft_quantile import TFTQuantileConfig, TFTQuantileModel
 
 __all__ = [
     "EtsQuantileModel",
@@ -18,5 +19,7 @@ __all__ = [
     "QuantileForecast",
     "ReconciledSeriesForecast",
     "SeasonalNaiveQuantileModel",
+    "TFTQuantileConfig",
+    "TFTQuantileModel",
     "reconcile_bottom_up",
 ]

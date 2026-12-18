@@ -17,7 +17,9 @@ from fiscast.lakehouse.tables import (
     get_warehouse_summary,
     read_table_as_pandas,
 )
+from fiscast.models.tft_quantile import TFTQuantileConfig
 from fiscast.pipeline.ingest import run_ingestion
+from fiscast.training.champion_challenger import run_champion_challenger
 from fiscast.training.ray_trainer import run_ray_training
 
 app = typer.Typer(help="Fiscast: Government Treasury & Tax Receipt Forecasting MLOps CLI.")
@@ -90,7 +92,7 @@ def backtest(
     model: str = typer.Option(
         "all",
         "--model",
-        help="Model to evaluate: seasonal_naive, ets, lightgbm_quantile, or all.",
+        help="Model to evaluate: seasonal_naive, ets, lightgbm_quantile, tft_quantile, or all.",
     ),
     folds: int = typer.Option(4, "--folds", help="Number of rolling-origin folds per series."),
     horizon: int = typer.Option(5, "--horizon", help="Forecast horizon in business days."),
@@ -103,12 +105,17 @@ def backtest(
 ) -> None:
     """Run expanding-window rolling-origin backtesting on gold.daily_tax_features."""
     if model == "all":
-        model_names: list[ModelName] = ["seasonal_naive", "ets", "lightgbm_quantile"]
-    elif model in ("seasonal_naive", "ets", "lightgbm_quantile"):
+        model_names: list[ModelName] = [
+            "seasonal_naive",
+            "ets",
+            "lightgbm_quantile",
+            "tft_quantile",
+        ]
+    elif model in ("seasonal_naive", "ets", "lightgbm_quantile", "tft_quantile"):
         model_names = [model]  # type: ignore[list-item]
     else:
         raise typer.BadParameter(
-            "model must be one of: seasonal_naive, ets, lightgbm_quantile, all"
+            "model must be one of: seasonal_naive, ets, lightgbm_quantile, tft_quantile, all"
         )
 
     settings = _make_settings(warehouse_path)
@@ -224,6 +231,49 @@ def evaluate_gate(
     typer.echo(report.model_dump_json(indent=2))
     if not report.decision.passed:
         raise typer.Exit(code=1)
+
+
+@app.command()
+def compete(
+    folds: int = typer.Option(4, "--folds", help="Rolling-origin CV folds per series."),
+    horizon: int = typer.Option(5, "--horizon", help="Forecast horizon in business days."),
+    min_train_size: int = typer.Option(
+        20, "--min-train-size", help="Minimum training observations per series."
+    ),
+    tft_epochs: int = typer.Option(
+        40, "--tft-epochs", help="Training epochs for PyTorch TFT challenger."
+    ),
+    use_ray: bool = typer.Option(
+        False, "--use-ray/--no-ray", help="Parallelize per-series competition with Ray."
+    ),
+    num_cpus: int | None = typer.Option(
+        None, "--num-cpus", help="Optional CPU cap for the local Ray runtime."
+    ),
+    synthetic_benchmark: bool = typer.Option(
+        False,
+        "--synthetic-benchmark",
+        help="Seed a deterministic synthetic benchmark Iceberg warehouse.",
+    ),
+    mlflow_tracking_uri: str | None = typer.Option(
+        None, "--mlflow-tracking-uri", help="Override MLflow tracking URI."
+    ),
+    warehouse_path: str | None = typer.Option(
+        None, "--warehouse-path", help="Override local or S3 Iceberg warehouse path."
+    ),
+) -> None:
+    """Run head-to-head LightGBM vs PyTorch TFT competition and select winner per tax category."""
+    settings = _make_settings(warehouse_path, mlflow_tracking_uri=mlflow_tracking_uri)
+    report = run_champion_challenger(
+        n_folds=folds,
+        horizon=horizon,
+        min_train_size=min_train_size,
+        use_ray=use_ray,
+        num_cpus=num_cpus,
+        tft_config=TFTQuantileConfig(max_horizon=horizon, epochs=tft_epochs),
+        synthetic_benchmark=synthetic_benchmark,
+        settings=settings,
+    )
+    typer.echo(report.model_dump_json(indent=2))
 
 
 @app.command()
