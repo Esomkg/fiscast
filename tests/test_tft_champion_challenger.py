@@ -95,9 +95,28 @@ def test_champion_challenger_selects_best_model_per_category_and_logs_mlflow(tmp
     assert report.tft_metrics.series_evaluated == 3
     assert sum(report.winner_counts.values()) == 3
 
-    # Per-category selected ensemble must achieve mean pinball loss <= both individual models
+    # Causal out-of-sample selection uses prior folds only (no hindsight):
+    # fold 0 defaults to incumbent LightGBM, so ensemble loss lies within model bounds.
+    assert (
+        report.selected_ensemble_metrics.total_predictions
+        == report.lgbm_metrics.total_predictions
+    )
     assert report.selected_ensemble_metrics.mean_pinball_loss <= (
-        min(report.lgbm_metrics.mean_pinball_loss, report.tft_metrics.mean_pinball_loss) + 1e-6
+        max(report.lgbm_metrics.mean_pinball_loss, report.tft_metrics.mean_pinball_loss) + 1e-6
+    )
+
+    # With n_folds=1 there are no prior folds, so zero-hindsight selection must score incumbent LGBM
+    one_fold = run_champion_challenger(
+        n_folds=1,
+        horizon=5,
+        min_train_size=20,
+        use_ray=False,
+        tft_config=TFTQuantileConfig(max_horizon=5, encoder_length=12, hidden_size=16, epochs=10),
+        synthetic_benchmark=False,
+        settings=settings,
+    )
+    assert one_fold.selected_ensemble_metrics.mean_pinball_loss == pytest.approx(
+        one_fold.lgbm_metrics.mean_pinball_loss
     )
 
     # Verify each series winner matches the strictly lower (mean_pinball_loss, wape)

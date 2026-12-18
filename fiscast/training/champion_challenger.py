@@ -113,6 +113,9 @@ def _compete_series(
     tft_p10_parts: list[np.ndarray] = []
     tft_p50_parts: list[np.ndarray] = []
     tft_p90_parts: list[np.ndarray] = []
+    sel_p10_parts: list[np.ndarray] = []
+    sel_p50_parts: list[np.ndarray] = []
+    sel_p90_parts: list[np.ndarray] = []
 
     if max_folds > 0:
         folds = min(n_folds, max_folds)
@@ -123,6 +126,38 @@ def _compete_series(
             test_dates = dates[test_start:test_end]
             if train_dates[-1] >= test_dates[0]:
                 raise RuntimeError("Temporal leakage detected in champion/challenger CV")
+
+            # Choose the model for this unseen fold using ONLY strictly prior folds
+            # (defaults to incumbent champion lightgbm_quantile on fold 0).
+            if not y_true_parts:
+                fold_choice: CompetitorName = "lightgbm_quantile"
+            else:
+                prior_y = np.concatenate(y_true_parts)
+                prior_lgbm_pinball = round(
+                    mean_pinball_loss(
+                        prior_y,
+                        np.concatenate(lgbm_p10_parts),
+                        np.concatenate(lgbm_p50_parts),
+                        np.concatenate(lgbm_p90_parts),
+                    ),
+                    6,
+                )
+                prior_lgbm_wape = round(wape(prior_y, np.concatenate(lgbm_p50_parts)), 6)
+                prior_tft_pinball = round(
+                    mean_pinball_loss(
+                        prior_y,
+                        np.concatenate(tft_p10_parts),
+                        np.concatenate(tft_p50_parts),
+                        np.concatenate(tft_p90_parts),
+                    ),
+                    6,
+                )
+                prior_tft_wape = round(wape(prior_y, np.concatenate(tft_p50_parts)), 6)
+                fold_choice = (
+                    "tft_quantile"
+                    if (prior_tft_pinball, prior_tft_wape) < (prior_lgbm_pinball, prior_lgbm_wape)
+                    else "lightgbm_quantile"
+                )
 
             lgbm_m = LightGBMQuantileModel(lgbm_cfg).fit(values[:test_start], dates=train_dates)
             lgbm_fc = lgbm_m.predict(horizon, future_dates=test_dates)
@@ -137,6 +172,11 @@ def _compete_series(
             tft_p10_parts.append(tft_fc.p10)
             tft_p50_parts.append(tft_fc.p50)
             tft_p90_parts.append(tft_fc.p90)
+
+            chosen_fc = tft_fc if fold_choice == "tft_quantile" else lgbm_fc
+            sel_p10_parts.append(chosen_fc.p10)
+            sel_p50_parts.append(chosen_fc.p50)
+            sel_p90_parts.append(chosen_fc.p90)
 
     evaluated = bool(y_true_parts)
     winner: CompetitorName = "lightgbm_quantile"
@@ -154,6 +194,11 @@ def _compete_series(
             np.concatenate(tft_p10_parts),
             np.concatenate(tft_p50_parts),
             np.concatenate(tft_p90_parts),
+        )
+        sp10, sp50, sp90 = (
+            np.concatenate(sel_p10_parts),
+            np.concatenate(sel_p50_parts),
+            np.concatenate(sel_p90_parts),
         )
 
         lgbm_pinball = round(mean_pinball_loss(y_t, lp10, lp50, lp90), 6)
@@ -184,6 +229,7 @@ def _compete_series(
         y_t = np.array([], dtype=float)
         lp10 = lp50 = lp90 = np.array([], dtype=float)
         tp10 = tp50 = tp90 = np.array([], dtype=float)
+        sp10 = sp50 = sp90 = np.array([], dtype=float)
 
     # Fit full-history models to generate reconciled future forecasts and artifacts
     full_lgbm = LightGBMQuantileModel(lgbm_cfg).fit(values, dates=dates)
@@ -212,6 +258,9 @@ def _compete_series(
         "tft_p10": tp10,
         "tft_p50": tp50,
         "tft_p90": tp90,
+        "selected_p10": sp10,
+        "selected_p50": sp50,
+        "selected_p90": sp90,
         "future_p10": future_fc.p10,
         "future_p50": future_fc.p50,
         "future_p90": future_fc.p90,
@@ -360,24 +409,9 @@ def run_champion_challenger(
         series_evaluated=series_evaluated,
     )
 
-    sel_p10 = np.concatenate(
-        [
-            o["tft_p10"] if o["winner"] == "tft_quantile" else o["lgbm_p10"]
-            for o in evaluated_outputs
-        ]
-    )
-    sel_p50 = np.concatenate(
-        [
-            o["tft_p50"] if o["winner"] == "tft_quantile" else o["lgbm_p50"]
-            for o in evaluated_outputs
-        ]
-    )
-    sel_p90 = np.concatenate(
-        [
-            o["tft_p90"] if o["winner"] == "tft_quantile" else o["lgbm_p90"]
-            for o in evaluated_outputs
-        ]
-    )
+    sel_p10 = np.concatenate([o["selected_p10"] for o in evaluated_outputs])
+    sel_p50 = np.concatenate([o["selected_p50"] for o in evaluated_outputs])
+    sel_p90 = np.concatenate([o["selected_p90"] for o in evaluated_outputs])
     selected_metrics = _score_predictions(
         "champion_challenger_selected",
         y_true,
