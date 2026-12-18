@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 import tempfile
@@ -444,13 +445,19 @@ def run_ray_training(
             reconciled_path.write_text(
                 json.dumps(reconciled.model_dump(mode="json"), indent=2), encoding="utf-8"
             )
+            log_model_params = inspect.signature(mlflow.pyfunc.log_model).parameters
+            location_kwarg = (
+                {"name": "forecaster"}
+                if "name" in log_model_params
+                else {"artifact_path": "forecaster"}
+            )
             model_info = mlflow.pyfunc.log_model(
-                name="forecaster",
                 python_model=FiscastQuantilePyFuncModel(),
                 artifacts={
                     "boosters_dir": str(models_dir),
                     "reconciled_forecasts": str(reconciled_path),
                 },
+                **location_kwarg,
             )
             mlflow_model_uri = model_info.model_uri
 
