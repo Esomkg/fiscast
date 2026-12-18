@@ -26,6 +26,11 @@ class FiscastSettings(BaseSettings):
     incremental_lookback_days: int = 3
     max_staleness_business_days: int = 5
 
+    serving_variant: str = "stable"
+    dynamodb_table_name: str | None = None
+    aws_region: str = "us-east-1"
+    forecast_cache_ttl_seconds: int = 86400
+
     def _local_state_dir(self) -> Path:
         if self.warehouse_path.startswith("file://"):
             parsed = urlparse(self.warehouse_path)
