@@ -104,7 +104,9 @@ def _compete_series(
     tft_cfg = TFTQuantileConfig(**tft_config_dict)
 
     n_obs = values.size
-    max_folds = (n_obs - min_train_size) // horizon
+    # Never score folds where TFT would fall back to Seasonal Naive (< max_horizon + 5 obs).
+    effective_min_train = max(min_train_size, max(horizon, tft_cfg.max_horizon) + 5)
+    max_folds = (n_obs - effective_min_train) // horizon
 
     y_true_parts: list[np.ndarray] = []
     lgbm_p10_parts: list[np.ndarray] = []
@@ -159,11 +161,13 @@ def _compete_series(
                     else "lightgbm_quantile"
                 )
 
+            tft_m = TFTQuantileModel(tft_cfg).fit(values[:test_start], dates=train_dates)
+            if tft_m.is_fallback:
+                continue
+            tft_fc = tft_m.predict(horizon, future_dates=test_dates)
+
             lgbm_m = LightGBMQuantileModel(lgbm_cfg).fit(values[:test_start], dates=train_dates)
             lgbm_fc = lgbm_m.predict(horizon, future_dates=test_dates)
-
-            tft_m = TFTQuantileModel(tft_cfg).fit(values[:test_start], dates=train_dates)
-            tft_fc = tft_m.predict(horizon, future_dates=test_dates)
 
             y_true_parts.append(values[test_start:test_end])
             lgbm_p10_parts.append(lgbm_fc.p10)
@@ -234,6 +238,8 @@ def _compete_series(
     # Fit full-history models to generate reconciled future forecasts and artifacts
     full_lgbm = LightGBMQuantileModel(lgbm_cfg).fit(values, dates=dates)
     full_tft = TFTQuantileModel(tft_cfg).fit(values, dates=dates)
+    if full_tft.is_fallback:
+        winner = "lightgbm_quantile"
 
     if winner == "tft_quantile":
         future_fc = full_tft.predict(horizon, future_dates=future_dates)

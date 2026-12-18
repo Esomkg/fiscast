@@ -355,6 +355,11 @@ class TFTQuantileModel:
             p90=preds_sorted[:, 2].astype(float),
         )
 
+    @property
+    def is_fallback(self) -> bool:
+        """True when the training series was too short for TFT and fell back to Seasonal Naive."""
+        return self._fallback is not None
+
     def feature_importances(self) -> dict[str, float]:
         """Return learned Variable Selection Network importance weights (sum to 1.0)."""
         return dict(self._feature_importances)

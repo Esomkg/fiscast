@@ -14,12 +14,13 @@ from typer.testing import CliRunner
 from fiscast.cli import app
 from fiscast.config import FiscastSettings
 from fiscast.evaluation.backtest import run_rolling_backtest
+from fiscast.models.lgbm_quantile import LightGBMQuantileConfig
 from fiscast.models.tft_quantile import (
     ENCODER_FEATURE_NAMES,
     TFTQuantileConfig,
     TFTQuantileModel,
 )
-from fiscast.training.champion_challenger import run_champion_challenger
+from fiscast.training.champion_challenger import _compete_series, run_champion_challenger
 
 
 def _make_calendar_series(n: int = 75, seed: int = 7) -> tuple[np.ndarray, pd.DatetimeIndex]:
@@ -72,9 +73,33 @@ def test_tft_quantile_zero_leakage_and_short_series_fallback():
     assert np.allclose(fc_a.p50, fc_b.p50)
 
     # Short series gracefully falls back to SeasonalNaive without crashing
-    short_fc = TFTQuantileModel(cfg).fit(y[:8], dates=dates[:8]).predict(5)
+    short_model = TFTQuantileModel(cfg).fit(y[:8], dates=dates[:8])
+    assert short_model.is_fallback is True
+    short_fc = short_model.predict(5)
     assert short_fc.p50.shape == (5,)
     assert np.all(short_fc.p10 <= short_fc.p50)
+
+
+def test_competition_excludes_tft_seasonal_naive_fallback_folds():
+    y, dates = _make_calendar_series(n=14, seed=9)
+    future_dates = pd.bdate_range(dates[-1] + pd.Timedelta(days=1), periods=5)
+    # With n=14, horizon=5, min_train_size=5, a naive split yields 9 train obs (< horizon + 5 = 10)
+    # which would trigger TFT's Seasonal Naive fallback; competition must skip it.
+    res = _compete_series(
+        tax_bucket="excise_taxes",
+        transaction_type="Deposits",
+        values=y,
+        dates_iso=[d.strftime("%Y-%m-%d") for d in dates],
+        future_dates_iso=[d.strftime("%Y-%m-%d") for d in future_dates],
+        n_folds=2,
+        horizon=5,
+        min_train_size=5,
+        lgbm_config_dict=LightGBMQuantileConfig().__dict__,
+        tft_config_dict=TFTQuantileConfig(max_horizon=5, epochs=5).__dict__,
+    )
+    assert res["evaluated"] is False
+    assert res["tft_score"] is None
+    assert res["winner"] == "lightgbm_quantile"
 
 
 def test_champion_challenger_selects_best_model_per_category_and_logs_mlflow(tmp_path: Path):
