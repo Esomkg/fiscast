@@ -171,8 +171,21 @@ def test_governance_gate_end_to_end_promotes_to_staging_and_respects_champion(tm
     assert "model_card.md" in artifacts
     assert "promotion_decision.json" in artifacts
 
-    # Promote v1 to @champion, then run a failing gate and confirm @staging is untouched.
-    client.set_registered_model_alias(settings.mlflow_registered_model_name, "champion", "1")
+    # A repeat gate run when only @staging exists (no @champion alias yet) must succeed.
+    repeat = run_governance_gate(
+        n_folds=4,
+        horizon=5,
+        min_train_size=20,
+        use_ray=False,
+        synthetic_benchmark=False,
+        settings=settings,
+    )
+    assert repeat.decision.passed is True
+    assert repeat.registry.promoted is True
+    assert repeat.registry.model_version == "2"
+
+    # Promote v2 to @champion, then run a failing gate and confirm @staging is untouched.
+    client.set_registered_model_alias(settings.mlflow_registered_model_name, "champion", "2")
     strict_policy = PromotionGatePolicy(max_wape=0.0001)
     blocked = run_governance_gate(
         n_folds=4,
@@ -187,7 +200,7 @@ def test_governance_gate_end_to_end_promotes_to_staging_and_respects_champion(tm
     assert "wape_ceiling" in blocked.decision.failed_checks
     assert blocked.registry.promoted is False
     assert blocked.registry.model_version is None
-    assert blocked.decision.champion_version == "1"
+    assert blocked.decision.champion_version == "2"
 
 
 def test_cli_evaluate_gate_exit_codes(tmp_path: Path):

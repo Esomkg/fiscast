@@ -24,12 +24,17 @@ def get_champion_metrics(
     """Return (version, metrics_dict) for the current champion alias, or (None, None)."""
     client = MlflowClient(tracking_uri=tracking_uri)
     try:
-        mv = client.get_model_version_by_alias(registered_model_name, champion_alias)
+        rm = client.get_registered_model(registered_model_name)
     except MlflowException as exc:
         if exc.error_code == "RESOURCE_DOES_NOT_EXIST":
             return None, None
         raise
 
+    aliases = rm.aliases or {}
+    if champion_alias not in aliases:
+        return None, None
+
+    mv = client.get_model_version_by_alias(registered_model_name, champion_alias)
     if not mv.run_id:
         return str(mv.version), None
 
