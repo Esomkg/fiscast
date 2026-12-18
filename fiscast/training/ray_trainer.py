@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import tempfile
 from dataclasses import asdict
@@ -7,7 +8,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse, urlunparse
 
+import lightgbm as lgb
 import mlflow
+import mlflow.pyfunc
 import numpy as np
 import pandas as pd
 import ray
@@ -41,10 +44,61 @@ def _redact_uri_credentials(uri: str) -> str:
     return urlunparse(parsed._replace(netloc=netloc))
 
 
+class FiscastQuantilePyFuncModel(mlflow.pyfunc.PythonModel):
+    """MLflow PyFunc wrapper packaging LightGBM quantile boosters and reconciled forecasts."""
+
+    def load_context(self, context: mlflow.pyfunc.PythonModelContext) -> None:
+        boosters_dir = Path(context.artifacts["boosters_dir"])
+        self.boosters: dict[str, lgb.Booster] = {
+            p.stem: lgb.Booster(model_file=str(p)) for p in sorted(boosters_dir.glob("*.txt"))
+        }
+        reconciled_path = Path(context.artifacts["reconciled_forecasts"])
+        self.reconciled_bundle: dict[str, Any] = json.loads(
+            reconciled_path.read_text(encoding="utf-8")
+        )
+
+    def predict(
+        self,
+        context: mlflow.pyfunc.PythonModelContext,
+        model_input: pd.DataFrame,
+        params: dict[str, Any] | None = None,
+    ) -> pd.DataFrame:
+        series_list = [
+            *self.reconciled_bundle.get("bottom_level", []),
+            *self.reconciled_bundle.get("transaction_totals", []),
+        ]
+        net = self.reconciled_bundle.get("net_cashflow")
+        if net is not None:
+            series_list.append(net)
+
+        rows: list[dict[str, Any]] = []
+        for s in series_list:
+            for dt, p10, p50, p90 in zip(s["dates"], s["p10"], s["p50"], s["p90"], strict=True):
+                rows.append(
+                    {
+                        "level": s["level"],
+                        "name": s["name"],
+                        "transaction_type": s["transaction_type"],
+                        "date": dt,
+                        "p10": float(p10),
+                        "p50": float(p50),
+                        "p90": float(p90),
+                    }
+                )
+        df = pd.DataFrame(rows)
+        if not df.empty and isinstance(model_input, pd.DataFrame) and not model_input.empty:
+            if "name" in model_input.columns:
+                df = df[df["name"].isin(set(model_input["name"].astype(str)))].reset_index(
+                    drop=True
+                )
+        return df
+
+
 class TrainingRunReport(BaseModel):
     mlflow_run_id: str
     mlflow_experiment_name: str
     mlflow_tracking_uri: str
+    mlflow_model_uri: str | None = None
     execution_engine: str
     gold_snapshot_id: int | None
     n_folds: int
@@ -375,10 +429,36 @@ def run_ray_training(
             }
         )
 
+        mlflow_model_uri: str | None = None
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            models_dir = Path(tmp_dir) / "models"
+            models_dir.mkdir(parents=True, exist_ok=True)
+            for out in series_outputs:
+                for q_label, model_str in out["model_strings"].items():
+                    fname = f"{out['tax_bucket']}__{out['transaction_type']}_{q_label}.txt"
+                    (models_dir / fname).write_text(model_str, encoding="utf-8")
+            if any(models_dir.iterdir()):
+                mlflow.log_artifacts(str(models_dir), artifact_path="models")
+
+            reconciled_path = Path(tmp_dir) / "reconciled_forecasts.json"
+            reconciled_path.write_text(
+                json.dumps(reconciled.model_dump(mode="json"), indent=2), encoding="utf-8"
+            )
+            model_info = mlflow.pyfunc.log_model(
+                name="forecaster",
+                python_model=FiscastQuantilePyFuncModel(),
+                artifacts={
+                    "boosters_dir": str(models_dir),
+                    "reconciled_forecasts": str(reconciled_path),
+                },
+            )
+            mlflow_model_uri = model_info.model_uri
+
         report = TrainingRunReport(
             mlflow_run_id=run.info.run_id,
             mlflow_experiment_name=cfg.mlflow_experiment_name,
             mlflow_tracking_uri=_redact_uri_credentials(tracking_uri),
+            mlflow_model_uri=mlflow_model_uri,
             execution_engine=execution_engine,
             gold_snapshot_id=gold_snapshot_id,
             n_folds=n_folds,
@@ -393,15 +473,5 @@ def run_ray_training(
 
         mlflow.log_dict(report.model_dump(mode="json"), "training_report.json")
         mlflow.log_dict(reconciled.model_dump(mode="json"), "reconciled_forecasts.json")
-
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            models_dir = Path(tmp_dir) / "models"
-            models_dir.mkdir(parents=True, exist_ok=True)
-            for out in series_outputs:
-                for q_label, model_str in out["model_strings"].items():
-                    fname = f"{out['tax_bucket']}__{out['transaction_type']}_{q_label}.txt"
-                    (models_dir / fname).write_text(model_str, encoding="utf-8")
-            if any(models_dir.iterdir()):
-                mlflow.log_artifacts(str(models_dir), artifact_path="models")
 
     return report

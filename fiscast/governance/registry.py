@@ -104,9 +104,10 @@ def register_and_promote_model(
         else:
             raise
 
+    model_source = report.mlflow_model_uri or f"runs:/{run_id}/forecaster"
     mv = client.create_model_version(
         name=registered_model_name,
-        source=f"runs:/{run_id}/models",
+        source=model_source,
         run_id=run_id,
         tags={
             "gold_snapshot_id": str(report.gold_snapshot_id),

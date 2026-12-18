@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import mlflow
+import mlflow.pyfunc
+import pandas as pd
 import pytest
 from mlflow.tracking import MlflowClient
 from typer.testing import CliRunner
@@ -196,6 +199,17 @@ def test_governance_gate_end_to_end_promotes_to_staging_and_respects_champion(tm
     )
     assert str(staging_mv.version) == "1"
     assert staging_mv.run_id == result.training_report.mlflow_run_id
+
+    # Verify the staged model alias is directly loadable via mlflow.pyfunc.load_model
+    mlflow.set_tracking_uri(settings.resolved_mlflow_tracking_uri())
+    loaded_model = mlflow.pyfunc.load_model(
+        f"models:/{settings.mlflow_registered_model_name}@staging"
+    )
+    preds = loaded_model.predict(pd.DataFrame())
+    assert not preds.empty
+    assert {"level", "name", "date", "p10", "p50", "p90"}.issubset(preds.columns)
+    assert (preds["p10"] <= preds["p50"]).all()
+    assert (preds["p50"] <= preds["p90"]).all()
 
     artifacts = [a.path for a in client.list_artifacts(result.training_report.mlflow_run_id)]
     assert "model_card.md" in artifacts
