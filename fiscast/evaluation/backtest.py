@@ -9,8 +9,9 @@ from pydantic import BaseModel
 from fiscast.evaluation.metrics import interval_coverage, mean_pinball_loss, pinball_loss, wape
 from fiscast.models.baselines import EtsQuantileModel, SeasonalNaiveQuantileModel
 from fiscast.models.lgbm_quantile import LightGBMQuantileConfig, LightGBMQuantileModel
+from fiscast.models.tft_quantile import TFTQuantileConfig, TFTQuantileModel
 
-ModelName = Literal["seasonal_naive", "ets", "lightgbm_quantile"]
+ModelName = Literal["seasonal_naive", "ets", "lightgbm_quantile", "tft_quantile"]
 
 
 class ModelBacktestMetrics(BaseModel):
@@ -39,6 +40,8 @@ def _make_model(model_name: ModelName, horizon: int = 5):
         return EtsQuantileModel(seasonal_periods=5)
     if model_name == "lightgbm_quantile":
         return LightGBMQuantileModel(LightGBMQuantileConfig(max_horizon=horizon))
+    if model_name == "tft_quantile":
+        return TFTQuantileModel(TFTQuantileConfig(max_horizon=horizon))
     raise ValueError(f"Unsupported model: {model_name}")
 
 
@@ -100,7 +103,7 @@ def run_rolling_backtest(
                     raise RuntimeError("Temporal leakage detected: train_dates overlap test_dates")
 
                 model = _make_model(model_name, horizon=horizon)
-                if isinstance(model, LightGBMQuantileModel):
+                if isinstance(model, (LightGBMQuantileModel, TFTQuantileModel)):
                     model.fit(values[:test_start], dates=train_dates)
                     fc = model.predict(horizon, future_dates=test_dates)
                 else:
