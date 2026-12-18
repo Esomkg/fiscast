@@ -27,3 +27,38 @@ jobs:
 
       - name: Run test suite
         run: pytest -v
+
+  model-promotion-gate:
+    needs: lint-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+
+      - name: Run rolling-origin backtest promotion gate & generate Model Card
+        run: |
+          fiscast evaluate-gate \
+            --synthetic-benchmark \
+            --no-ray \
+            --folds 4 \
+            --horizon 5 \
+            --min-train-size 20 \
+            --warehouse-path /tmp/fiscast_ci_gate \
+            --model-card-out artifacts/model_card.md
+
+      - name: Upload Model Card artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fiscast-model-card
+          path: artifacts/model_card.md
+          if-no-files-found: ignore

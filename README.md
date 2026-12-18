@@ -15,7 +15,7 @@ Fiscast forecasts daily and monthly U.S. federal tax collections, tax refund out
 | **Serving** | FastAPI + Mangum on **AWS Lambda** (Container Image) + DynamoDB cache + CI-tested `kind`/Argo Rollouts |
 | **Online Loop** | EventBridge Scheduler + Step Functions daily actuals scoring + CloudWatch EMF + Terraform ($1 Budget alert) |
 
-## Quick Start (M1–M3: Lakehouse, Features, Baselines & Ray LightGBM Training)
+## Quick Start (M1–M4: Lakehouse, Features, Ray LightGBM & CI Promotion Gate)
 
 ```bash
 python3 -m venv .venv
@@ -37,7 +37,10 @@ fiscast backtest --model all --folds 4 --horizon 5
 # 5. Run Ray-parallelized LightGBM Quantile training + hierarchical reconciliation + MLflow lineage
 fiscast train --folds 4 --horizon 5 --use-ray
 
-# 6. Inspect Iceberg snapshots and DuckDB row/date summaries
+# 6. Run automated promotion gate, generate Model Card, and promote to MLflow @staging
+fiscast evaluate-gate --folds 4 --horizon 5 --model-card-out artifacts/model_card.md
+
+# 7. Inspect Iceberg snapshots and DuckDB row/date summaries
 fiscast status
 ```
 
@@ -52,8 +55,8 @@ pytest -v
 
 - **M1 (Done):** U.S. Treasury Fiscal Data API ingestor -> Apache Iceberg (`raw` / `silver`) + Pandera schema & freshness checks + DuckDB summary + CI.
 - **M2 (Done):** dbt point-in-time feature pipeline (`gold.daily_tax_features`) + zero-leakage tests + Seasonal Naive & ETS probabilistic baselines with rolling-origin backtesting.
-- **M3 (Current):** Ray-parallelized LightGBM Quantile + hierarchical bottom-up reconciliation + MLflow tracking with Iceberg snapshot lineage.
-- **M4:** GitHub Actions rolling-origin backtest promotion gate + automated Model Cards.
+- **M3 (Done):** Ray-parallelized LightGBM Quantile + hierarchical bottom-up reconciliation + MLflow tracking with Iceberg snapshot lineage.
+- **M4 (Current):** GitHub Actions rolling-origin backtest promotion gate (WAPE, Mean Pinball Loss, 80% calibration coverage) + automated Model Cards + MLflow Registry `@staging` promotion.
 - **M5:** PyTorch Temporal Fusion Transformer challenger + champion/challenger selection.
 - **M6:** Modular Terraform ($0/mo AWS Lambda + S3/Iceberg + DynamoDB + $1 Budget) + FastAPI API + CI-tested `kind`/Argo Rollouts.
 - **M7:** Daily Step Functions online loop (realized error scoring, drift alerts, weekly retraining).

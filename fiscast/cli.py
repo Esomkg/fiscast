@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import json
 from datetime import date
+from pathlib import Path
 
 import typer
 
 from fiscast.config import FiscastSettings
 from fiscast.evaluation.backtest import ModelName, run_rolling_backtest
 from fiscast.features.build_features import run_feature_pipeline
+from fiscast.governance.gate import PromotionGatePolicy
+from fiscast.governance.pipeline import run_governance_gate
 from fiscast.lakehouse.catalog import load_iceberg_catalog
 from fiscast.lakehouse.tables import (
     GOLD_TAX_FEATURES_TABLE,
@@ -157,6 +160,70 @@ def train(
         settings=settings,
     )
     typer.echo(report.model_dump_json(indent=2))
+
+
+@app.command("evaluate-gate")
+def evaluate_gate(
+    folds: int = typer.Option(4, "--folds", help="Rolling-origin CV folds per series."),
+    horizon: int = typer.Option(5, "--horizon", help="Forecast horizon in business days."),
+    min_train_size: int = typer.Option(
+        20, "--min-train-size", help="Minimum training observations per series."
+    ),
+    use_ray: bool = typer.Option(
+        False, "--use-ray/--no-ray", help="Parallelize per-series training with Ray."
+    ),
+    num_cpus: int | None = typer.Option(
+        None, "--num-cpus", help="Optional CPU cap for the local Ray runtime."
+    ),
+    max_wape: float = typer.Option(0.65, "--max-wape", help="Maximum allowed candidate WAPE."),
+    min_coverage_80: float = typer.Option(
+        0.55, "--min-coverage-80", help="Minimum allowed 80% prediction interval coverage."
+    ),
+    max_coverage_80: float = typer.Option(
+        0.98, "--max-coverage-80", help="Maximum allowed 80% prediction interval coverage."
+    ),
+    target_alias: str = typer.Option(
+        "staging", "--target-alias", help="MLflow Model Registry alias assigned on gate pass."
+    ),
+    model_card_out: str | None = typer.Option(
+        None,
+        "--model-card-out",
+        help="Optional output path for the generated Markdown Model Card.",
+    ),
+    synthetic_benchmark: bool = typer.Option(
+        False,
+        "--synthetic-benchmark",
+        help="Seed a deterministic synthetic benchmark Iceberg warehouse (for offline CI gates).",
+    ),
+    mlflow_tracking_uri: str | None = typer.Option(
+        None, "--mlflow-tracking-uri", help="Override MLflow tracking URI."
+    ),
+    warehouse_path: str | None = typer.Option(
+        None, "--warehouse-path", help="Override local or S3 Iceberg warehouse path."
+    ),
+) -> None:
+    """Run training, promotion gate checks, Model Card generation, and MLflow Staging promotion."""
+    settings = _make_settings(warehouse_path, mlflow_tracking_uri=mlflow_tracking_uri)
+    policy = PromotionGatePolicy(
+        max_wape=max_wape,
+        min_coverage_80=min_coverage_80,
+        max_coverage_80=max_coverage_80,
+    )
+    report = run_governance_gate(
+        n_folds=folds,
+        horizon=horizon,
+        min_train_size=min_train_size,
+        use_ray=use_ray,
+        num_cpus=num_cpus,
+        policy=policy,
+        target_alias=target_alias,
+        model_card_out=Path(model_card_out) if model_card_out else None,
+        synthetic_benchmark=synthetic_benchmark,
+        settings=settings,
+    )
+    typer.echo(report.model_dump_json(indent=2))
+    if not report.decision.passed:
+        raise typer.Exit(code=1)
 
 
 @app.command()
