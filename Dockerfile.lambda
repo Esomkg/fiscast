@@ -1,8 +1,10 @@
-FROM public.ecr.aws/lambda/python:3.11
+FROM public.ecr.aws/lambda/python:3.12
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     FISCAST_SERVING_VARIANT=lambda
+
+RUN dnf install -y libgomp && dnf clean all
 
 COPY pyproject.toml README.md ${LAMBDA_TASK_ROOT}/
 COPY fiscast ${LAMBDA_TASK_ROOT}/fiscast
