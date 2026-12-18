@@ -167,43 +167,18 @@ def create_app(
             )
             return response
 
-    def _load_or_refresh_record(refresh: bool = False) -> tuple[CachedForecastRecord, str]:
-        if not refresh:
-            with tracer.start_as_current_span("cache.get"):
-                cached = forecast_cache.get("latest")
-            if cached is not None:
-                return cached, "HIT"
-
-        with tracer.start_as_current_span("forecast.refresh_from_warehouse"):
-            from fiscast.training.ray_trainer import run_ray_training
-
-            try:
-                report = run_ray_training(
-                    n_folds=4,
-                    horizon=5,
-                    min_train_size=20,
-                    use_ray=False,
-                    settings=cfg,
-                )
-            except Exception as exc:
-                raise HTTPException(
-                    status_code=503,
-                    detail=(
-                        "No cached forecast available and warehouse refresh failed: "
-                        f"{exc}. Run `fiscast publish-forecast` to populate the cache."
-                    ),
-                ) from exc
-
-            record = CachedForecastRecord(
-                cache_key="latest",
-                model_name="lightgbm_quantile",
-                mlflow_run_id=report.mlflow_run_id,
-                gold_snapshot_id=report.gold_snapshot_id,
-                serving_variant=cfg.serving_variant,
-                forecast_bundle=report.reconciled_forecasts,
+    def _load_cached_record() -> CachedForecastRecord:
+        with tracer.start_as_current_span("cache.get"):
+            cached = forecast_cache.get("latest")
+        if cached is None:
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "No cached forecast available. Populate the cache out-of-band via "
+                    "`fiscast publish-forecast`."
+                ),
             )
-            forecast_cache.put(record, ttl_seconds=cfg.forecast_cache_ttl_seconds)
-            return record, "MISS"
+        return cached
 
     @app.get("/health")
     def health() -> dict[str, Any]:
@@ -237,9 +212,9 @@ def create_app(
         response: Response,
         tax_bucket: str | None = Query(None, description="Optional tax_bucket filter."),
         transaction_type: str | None = Query(None, description="Optional Deposits/Withdrawals."),
-        refresh: bool = Query(False, description="Force refresh from Iceberg gold warehouse."),
     ) -> ForecastResponse:
-        record, cache_status = _load_or_refresh_record(refresh=refresh)
+        record = _load_cached_record()
+        cache_status = "HIT"
         response.headers["X-Cache"] = cache_status
 
         bundle = record.forecast_bundle
@@ -271,8 +246,8 @@ def create_app(
         payload: TaxShockRequest,
         response: Response,
     ) -> TaxShockResponse:
-        record, cache_status = _load_or_refresh_record(refresh=False)
-        response.headers["X-Cache"] = cache_status
+        record = _load_cached_record()
+        response.headers["X-Cache"] = "HIT"
         with tracer.start_as_current_span("simulate.tax_shock"):
             try:
                 return simulate_tax_shock(record.forecast_bundle, payload)

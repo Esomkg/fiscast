@@ -89,14 +89,16 @@ def test_fastapi_serving_endpoints_otel_headers_and_sub_150ms_latency(tmp_path: 
     app = create_app(settings=settings, cache=cache)
     client = TestClient(app)
 
-    # Before cache is populated: /health is ok, /ready returns 503
+    # Before cache is populated: /health is ok, /ready and /forecast return 503 (never train online)
     h0 = client.get("/health")
     assert h0.status_code == 200
     assert h0.json()["cache_populated"] is False
     assert client.get("/ready").status_code == 503
+    assert client.get("/forecast").status_code == 503
 
-    # Populate cache and verify /ready, /forecast, /simulate, /metrics
+    # Populate cache on a fresh app instance and verify /ready, /forecast, /simulate, /metrics
     cache.put(_sample_record(variant="canary"))
+    client = TestClient(create_app(settings=settings, cache=cache))
 
     r_ready = client.get("/ready")
     assert r_ready.status_code == 200
