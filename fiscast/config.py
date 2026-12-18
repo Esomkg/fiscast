@@ -21,6 +21,7 @@ class FiscastSettings(BaseSettings):
 
     mlflow_tracking_uri: str | None = None
     mlflow_experiment_name: str = "fiscast-treasury-forecasting"
+    mlflow_registered_model_name: str = "fiscast-treasury-forecaster"
 
     incremental_lookback_days: int = 3
     max_staleness_business_days: int = 5

@@ -9,5 +9,6 @@ build/
 data/
 mlruns/
 mlartifacts/
+artifacts/
 .env
 .DS_Store
