@@ -114,14 +114,41 @@ def test_promotion_gate_fails_on_regression_or_miscalibration(kwargs, expected_f
 
 def test_promotion_gate_blocks_regression_against_existing_champion():
     report = _make_report(lgbm_wape=0.18, lgbm_pinball=150.0, lgbm_coverage=0.78)
+    same_ctx = {
+        "gold_snapshot_id": report.gold_snapshot_id,
+        "n_folds": report.n_folds,
+        "horizon": report.horizon,
+        "min_train_size": report.min_train_size,
+    }
     decision = evaluate_promotion_gate(
         report,
         champion_version="2",
         champion_metrics={"wape": 0.14, "mean_pinball_loss": 130.0},
+        champion_context=same_ctx,
     )
     assert decision.passed is False
     assert "wape_no_champion_regression" in decision.failed_checks
     assert "pinball_no_champion_regression" in decision.failed_checks
+
+
+def test_promotion_gate_skips_champion_comparison_when_snapshot_differs():
+    report = _make_report(lgbm_wape=0.18, lgbm_pinball=150.0, lgbm_coverage=0.78)
+    stale_ctx = {
+        "gold_snapshot_id": 111111111,
+        "n_folds": report.n_folds,
+        "horizon": report.horizon,
+        "min_train_size": report.min_train_size,
+    }
+    decision = evaluate_promotion_gate(
+        report,
+        champion_version="2",
+        champion_metrics={"wape": 0.14, "mean_pinball_loss": 130.0},
+        champion_context=stale_ctx,
+    )
+    assert decision.passed is True
+    check_names = {c.name for c in decision.checks}
+    assert "wape_no_champion_regression" not in check_names
+    assert "pinball_no_champion_regression" not in check_names
 
 
 def test_model_card_contains_lineage_metrics_and_audit_table():

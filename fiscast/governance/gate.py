@@ -47,6 +47,7 @@ def evaluate_promotion_gate(
     policy: PromotionGatePolicy | None = None,
     champion_version: str | None = None,
     champion_metrics: dict[str, float] | None = None,
+    champion_context: dict[str, int | None] | None = None,
 ) -> PromotionDecision:
     """Evaluate a candidate training report against accuracy, calibration, and champion gates."""
     pol = policy or PromotionGatePolicy()
@@ -138,7 +139,17 @@ def evaluate_promotion_gate(
         )
     )
 
-    if champion_metrics is not None:
+    candidate_context: dict[str, int | None] = {
+        "gold_snapshot_id": report.gold_snapshot_id,
+        "n_folds": report.n_folds,
+        "horizon": report.horizon,
+        "min_train_size": report.min_train_size,
+    }
+    comparable_champion = champion_metrics is not None and (
+        champion_context is None or champion_context == candidate_context
+    )
+
+    if comparable_champion and champion_metrics is not None:
         if "wape" in champion_metrics:
             champ_wape = float(champion_metrics["wape"])
             wape_limit = champ_wape * (1.0 + pol.max_wape_regression_vs_champion)

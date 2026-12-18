@@ -16,34 +16,50 @@ class RegistryPromotionResult(BaseModel):
     promoted: bool
 
 
+def _parse_optional_int(value: str | None) -> int | None:
+    if value is None or value == "None":
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
+
 def get_champion_metrics(
     tracking_uri: str,
     registered_model_name: str,
     champion_alias: str = "champion",
-) -> tuple[str | None, dict[str, float] | None]:
-    """Return (version, metrics_dict) for the current champion alias, or (None, None)."""
+) -> tuple[str | None, dict[str, float] | None, dict[str, int | None] | None]:
+    """Return (version, metrics, backtest_context) for the current champion alias."""
     client = MlflowClient(tracking_uri=tracking_uri)
     try:
         rm = client.get_registered_model(registered_model_name)
     except MlflowException as exc:
         if exc.error_code == "RESOURCE_DOES_NOT_EXIST":
-            return None, None
+            return None, None, None
         raise
 
     aliases = rm.aliases or {}
     if champion_alias not in aliases:
-        return None, None
+        return None, None, None
 
     mv = client.get_model_version_by_alias(registered_model_name, champion_alias)
     if not mv.run_id:
-        return str(mv.version), None
+        return str(mv.version), None, None
 
     run = client.get_run(mv.run_id)
     metrics: dict[str, float] = {}
     for key in ("wape", "mean_pinball_loss", "coverage_80"):
         if key in run.data.metrics:
             metrics[key] = float(run.data.metrics[key])
-    return str(mv.version), metrics or None
+
+    context: dict[str, int | None] = {
+        "gold_snapshot_id": _parse_optional_int(run.data.tags.get("iceberg.gold_snapshot_id")),
+        "n_folds": _parse_optional_int(run.data.params.get("n_folds")),
+        "horizon": _parse_optional_int(run.data.params.get("horizon")),
+        "min_train_size": _parse_optional_int(run.data.params.get("min_train_size")),
+    }
+    return str(mv.version), (metrics or None), context
 
 
 def register_and_promote_model(

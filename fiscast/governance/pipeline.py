@@ -124,7 +124,7 @@ def run_governance_gate(
         seed_synthetic_benchmark_warehouse(cfg)
 
     tracking_uri = cfg.resolved_mlflow_tracking_uri()
-    champ_version, champ_metrics = get_champion_metrics(
+    champ_version, champ_metrics, champ_context = get_champion_metrics(
         tracking_uri=tracking_uri,
         registered_model_name=cfg.mlflow_registered_model_name,
         champion_alias=champion_alias,
@@ -144,6 +144,7 @@ def run_governance_gate(
         policy=pol,
         champion_version=champ_version,
         champion_metrics=champ_metrics,
+        champion_context=champ_context,
     )
 
     registry_result = register_and_promote_model(
