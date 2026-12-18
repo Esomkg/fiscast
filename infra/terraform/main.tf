@@ -21,6 +21,7 @@ module "serving_lambda" {
   aws_region             = var.aws_region
   lakehouse_bucket_name  = module.lakehouse.bucket_name
   lakehouse_bucket_arn   = module.lakehouse.bucket_arn
+  glue_database_name     = module.lakehouse.glue_database_name
   dynamodb_table_name    = module.cache.table_name
   dynamodb_table_arn     = module.cache.table_arn
   lambda_image_tag       = var.lambda_image_tag

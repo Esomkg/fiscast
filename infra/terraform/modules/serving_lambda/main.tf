@@ -14,6 +14,10 @@ variable "lakehouse_bucket_arn" {
   type = string
 }
 
+variable "glue_database_name" {
+  type = string
+}
+
 variable "dynamodb_table_name" {
   type = string
 }
@@ -113,6 +117,15 @@ resource "aws_iam_role_policy" "lambda_least_privilege" {
           var.lakehouse_bucket_arn,
           "${var.lakehouse_bucket_arn}/*"
         ]
+      },
+      {
+        Sid    = "GlueCatalogRead"
+        Effect = "Allow"
+        Action = [
+          "glue:GetDatabase",
+          "glue:GetTable"
+        ]
+        Resource = "*"
       }
     ]
   })
@@ -134,6 +147,8 @@ resource "aws_lambda_function" "serving_api" {
 
   environment {
     variables = {
+      FISCAST_CATALOG_TYPE        = "glue"
+      FISCAST_CATALOG_NAME        = var.glue_database_name
       FISCAST_WAREHOUSE_PATH      = "s3://${var.lakehouse_bucket_name}/warehouse"
       FISCAST_DYNAMODB_TABLE_NAME = var.dynamodb_table_name
       FISCAST_AWS_REGION          = var.aws_region
