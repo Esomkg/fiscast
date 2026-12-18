@@ -68,6 +68,24 @@ spec:
       labels:
         app: fiscast-api
     spec:
+      initContainers:
+        - name: seed-forecast-cache
+          image: ghcr.io/esomkg/fiscast-api:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - fiscast
+            - publish-forecast
+            - --synthetic-benchmark
+            - --no-ray
+            - --folds
+            - "2"
+            - --horizon
+            - "5"
+            - --warehouse-path
+            - /data/warehouse
+          volumeMounts:
+            - name: forecast-cache
+              mountPath: /data/warehouse
       containers:
         - name: fiscast-api
           image: ghcr.io/esomkg/fiscast-api:latest
@@ -78,6 +96,11 @@ spec:
           env:
             - name: FISCAST_SERVING_VARIANT
               value: "stable"
+            - name: FISCAST_WAREHOUSE_PATH
+              value: "/data/warehouse"
+          volumeMounts:
+            - name: forecast-cache
+              mountPath: /data/warehouse
           readinessProbe:
             httpGet:
               path: /ready
@@ -97,6 +120,9 @@ spec:
             limits:
               cpu: "1000m"
               memory: "1Gi"
+      volumes:
+        - name: forecast-cache
+          emptyDir: {}
   strategy:
     canary:
       stableService: fiscast-api-stable
