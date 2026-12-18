@@ -28,6 +28,7 @@ from fiscast.lakehouse.tables import (
     SILVER_TAX_CASHFLOW_TABLE,
     ensure_tables,
     overwrite_date_window,
+    read_table_as_pandas,
 )
 from fiscast.training.ray_trainer import TrainingRunReport, run_ray_training
 
@@ -50,6 +51,15 @@ def seed_synthetic_benchmark_warehouse(
     """Populate deterministic silver + gold Iceberg tables for offline CI promotion gates."""
     catalog = load_iceberg_catalog(settings)
     ensure_tables(catalog)
+
+    existing_silver = read_table_as_pandas(catalog, SILVER_TAX_CASHFLOW_TABLE)
+    if not existing_silver.empty:
+        raise ValueError(
+            "Refusing to run --synthetic-benchmark on a non-empty warehouse "
+            f"({settings.warehouse_path}): {SILVER_TAX_CASHFLOW_TABLE} already contains "
+            f"{len(existing_silver)} rows. Pass an empty --warehouse-path to avoid "
+            "overwriting or mixing with live Treasury history."
+        )
 
     rng = np.random.default_rng(seed)
     dates = pd.date_range("2026-01-05", periods=n_days, freq=US_TREASURY_BDAY)

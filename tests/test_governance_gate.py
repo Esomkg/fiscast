@@ -11,7 +11,10 @@ from fiscast.config import FiscastSettings
 from fiscast.evaluation.backtest import ModelBacktestMetrics
 from fiscast.governance.gate import PromotionGatePolicy, evaluate_promotion_gate
 from fiscast.governance.model_card import render_model_card
-from fiscast.governance.pipeline import run_governance_gate
+from fiscast.governance.pipeline import (
+    run_governance_gate,
+    seed_synthetic_benchmark_warehouse,
+)
 from fiscast.models.reconciliation import (
     HierarchicalForecastBundle,
     ReconciledSeriesForecast,
@@ -243,3 +246,10 @@ def test_cli_evaluate_gate_exit_codes(tmp_path: Path):
         ],
     )
     assert fail.exit_code == 1
+
+
+def test_synthetic_benchmark_refuses_non_empty_warehouse(tmp_path: Path):
+    settings = FiscastSettings(warehouse_path=str(tmp_path / "populated_wh"))
+    seed_synthetic_benchmark_warehouse(settings, n_days=30)
+    with pytest.raises(ValueError, match="non-empty warehouse"):
+        seed_synthetic_benchmark_warehouse(settings, n_days=30)
