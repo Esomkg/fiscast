@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: fiscast-api-stable
+  name: fiscast-api
   labels:
     app: fiscast-api
 spec:
@@ -58,7 +58,7 @@ metadata:
   labels:
     app: fiscast-api
 spec:
-  replicas: 2
+  replicas: 5
   revisionHistoryLimit: 3
   selector:
     matchLabels:
@@ -125,7 +125,6 @@ spec:
           emptyDir: {}
   strategy:
     canary:
-      stableService: fiscast-api-stable
       canaryService: fiscast-api-canary
       canaryMetadata:
         labels:
