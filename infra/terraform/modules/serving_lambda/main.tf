@@ -49,11 +49,12 @@ resource "aws_ecr_lifecycle_policy" "serving" {
     rules = [
       {
         rulePriority = 1
-        description  = "Keep only the 3 most recent container images to stay within free storage"
+        description  = "Expire untagged images older than 7 days without deleting tagged live Lambda images"
         selection = {
-          tagStatus   = "any"
-          countType   = "imageCountMoreThan"
-          countNumber = 3
+          tagStatus   = "untagged"
+          countType   = "sinceImagePushed"
+          countUnit   = "days"
+          countNumber = 7
         }
         action = {
           type = "expire"
