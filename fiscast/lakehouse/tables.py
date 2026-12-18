@@ -193,12 +193,22 @@ def overwrite_date_window(catalog: Catalog, table_id: str, df: pd.DataFrame) -> 
     return int(snapshot.snapshot_id)
 
 
-def read_table_as_pandas(catalog: Catalog, table_id: str) -> pd.DataFrame:
+def read_table_snapshot_as_pandas(
+    catalog: Catalog, table_id: str
+) -> tuple[int | None, pd.DataFrame]:
+    """Atomically read a table's current Iceberg snapshot and return (snapshot_id, DataFrame)."""
     ensure_tables(catalog)
     table = catalog.load_table(table_id)
-    if table.current_snapshot() is None:
-        return pd.DataFrame()
-    return table.scan().to_arrow().to_pandas()
+    snap = table.current_snapshot()
+    if snap is None:
+        return None, pd.DataFrame()
+    df = table.scan(snapshot_id=snap.snapshot_id).to_arrow().to_pandas()
+    return int(snap.snapshot_id), df
+
+
+def read_table_as_pandas(catalog: Catalog, table_id: str) -> pd.DataFrame:
+    _, df = read_table_snapshot_as_pandas(catalog, table_id)
+    return df
 
 
 def get_max_record_date(catalog: Catalog, table_id: str) -> date | None:
