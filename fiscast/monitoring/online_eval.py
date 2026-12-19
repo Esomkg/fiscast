@@ -5,7 +5,7 @@ import logging
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -177,8 +177,71 @@ def _emit_monitoring_emf(report: OnlineMonitoringReport) -> None:
     logger.info(json.dumps(emf))
 
 
+MONITORING_DYNAMODB_KEY = "monitoring_report_latest"
+
+
 def monitoring_report_path(settings: FiscastSettings) -> Path:
     return settings._local_state_dir() / "monitoring_report.json"
+
+
+def save_monitoring_report(
+    report: OnlineMonitoringReport,
+    settings: FiscastSettings,
+    *,
+    report_out: str | None = None,
+    dynamodb_client: Any | None = None,
+) -> None:
+    payload_json = report.model_dump_json(indent=2)
+    default_path = monitoring_report_path(settings)
+    default_path.write_text(payload_json, encoding="utf-8")
+    if report_out:
+        out_path = Path(report_out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(payload_json, encoding="utf-8")
+
+    if settings.dynamodb_table_name:
+        client = dynamodb_client
+        if client is None:
+            import boto3
+
+            client = boto3.client("dynamodb", region_name=settings.aws_region)
+        client.put_item(
+            TableName=settings.dynamodb_table_name,
+            Item={
+                "cache_key": {"S": MONITORING_DYNAMODB_KEY},
+                "payload_json": {"S": payload_json},
+                "generated_at_utc": {"S": report.evaluated_at_utc},
+            },
+        )
+
+
+def load_latest_monitoring_report(
+    settings: FiscastSettings,
+    *,
+    dynamodb_client: Any | None = None,
+) -> dict[str, Any] | None:
+    if settings.dynamodb_table_name:
+        try:
+            client = dynamodb_client
+            if client is None:
+                import boto3
+
+                client = boto3.client("dynamodb", region_name=settings.aws_region)
+            resp = client.get_item(
+                TableName=settings.dynamodb_table_name,
+                Key={"cache_key": {"S": MONITORING_DYNAMODB_KEY}},
+                ConsistentRead=False,
+            )
+            item = resp.get("Item")
+            if item and "payload_json" in item:
+                return json.loads(item["payload_json"]["S"])
+        except Exception as exc:
+            logger.warning("Failed to load monitoring report from DynamoDB: %s", exc)
+
+    path = monitoring_report_path(settings)
+    if not path.exists():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def run_online_monitoring(
@@ -304,12 +367,6 @@ def run_online_monitoring(
     )
 
     _emit_monitoring_emf(report)
-
-    default_path = monitoring_report_path(cfg)
-    default_path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
-    if report_out:
-        out_path = Path(report_out)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    save_monitoring_report(report, cfg, report_out=report_out)
 
     return report

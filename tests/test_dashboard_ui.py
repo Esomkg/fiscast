@@ -62,3 +62,46 @@ def test_api_history_returns_reconciled_trailing_actuals_and_runbook_exists(tmp_
     text = runbook.read_text(encoding="utf-8")
     assert "terraform apply" in text
     assert "fiscast serve" in text
+
+
+def test_monitoring_report_persists_to_dynamodb_when_configured(tmp_path: Path):
+    from fiscast.monitoring.online_eval import (
+        OnlineMonitoringReport,
+        RealizedAccuracySummary,
+        load_latest_monitoring_report,
+        save_monitoring_report,
+    )
+
+    store: dict[str, dict] = {}
+
+    class _FakeDDB:
+        def put_item(self, *, TableName: str, Item: dict) -> dict:
+            store[Item["cache_key"]["S"]] = Item
+            return {}
+
+        def get_item(self, *, TableName: str, Key: dict, ConsistentRead: bool = False) -> dict:
+            item = store.get(Key["cache_key"]["S"])
+            return {"Item": item} if item else {}
+
+    ddb = _FakeDDB()
+    writer_cfg = FiscastSettings(
+        warehouse_path=str(tmp_path / "writer_wh"),
+        dynamodb_table_name="fiscast-test-cache",
+    )
+    reader_cfg = FiscastSettings(
+        warehouse_path=str(tmp_path / "reader_wh"),
+        dynamodb_table_name="fiscast-test-cache",
+    )
+    report = OnlineMonitoringReport(
+        gold_snapshot_id=42,
+        realized_accuracy=RealizedAccuracySummary(
+            status="pending_actuals", matched_observations=0
+        ),
+        max_psi=0.05,
+        retrain_recommended=False,
+    )
+    save_monitoring_report(report, writer_cfg, dynamodb_client=ddb)
+    loaded = load_latest_monitoring_report(reader_cfg, dynamodb_client=ddb)
+    assert loaded is not None
+    assert loaded["gold_snapshot_id"] == 42
+    assert loaded["max_psi"] == 0.05
