@@ -19,6 +19,7 @@ from fiscast.lakehouse.tables import (
 )
 from fiscast.models.tft_quantile import TFTQuantileConfig
 from fiscast.pipeline.ingest import run_ingestion
+from fiscast.serving.cache import CachedForecastRecord, build_forecast_cache
 from fiscast.training.champion_challenger import run_champion_challenger
 from fiscast.training.ray_trainer import run_ray_training
 
@@ -274,6 +275,86 @@ def compete(
         settings=settings,
     )
     typer.echo(report.model_dump_json(indent=2))
+
+
+@app.command("publish-forecast")
+def publish_forecast(
+    folds: int = typer.Option(4, "--folds", help="Rolling-origin CV folds per series."),
+    horizon: int = typer.Option(5, "--horizon", help="Forecast horizon in business days."),
+    min_train_size: int = typer.Option(
+        20, "--min-train-size", help="Minimum training observations per series."
+    ),
+    use_ray: bool = typer.Option(
+        False, "--use-ray/--no-ray", help="Parallelize per-series training with Ray."
+    ),
+    synthetic_benchmark: bool = typer.Option(
+        False,
+        "--synthetic-benchmark",
+        help="Seed a deterministic synthetic benchmark warehouse before publishing.",
+    ),
+    dynamodb_table: str | None = typer.Option(
+        None, "--dynamodb-table", help="Optional AWS DynamoDB cache table name."
+    ),
+    warehouse_path: str | None = typer.Option(
+        None, "--warehouse-path", help="Override local or S3 Iceberg warehouse path."
+    ),
+) -> None:
+    """Train latest reconciled forecasts and write them to the local or DynamoDB serving cache."""
+    settings = _make_settings(warehouse_path)
+    if dynamodb_table:
+        settings.dynamodb_table_name = dynamodb_table
+    if synthetic_benchmark:
+        from fiscast.governance.pipeline import seed_synthetic_benchmark_warehouse
+
+        seed_synthetic_benchmark_warehouse(settings)
+
+    report = run_ray_training(
+        n_folds=folds,
+        horizon=horizon,
+        min_train_size=min_train_size,
+        use_ray=use_ray,
+        settings=settings,
+    )
+    cache = build_forecast_cache(settings)
+    record = CachedForecastRecord(
+        cache_key="latest",
+        model_name="lightgbm_quantile",
+        mlflow_run_id=report.mlflow_run_id,
+        gold_snapshot_id=report.gold_snapshot_id,
+        serving_variant=settings.serving_variant,
+        forecast_bundle=report.reconciled_forecasts,
+    )
+    cache.put(record, ttl_seconds=settings.forecast_cache_ttl_seconds)
+    typer.echo(
+        json.dumps(
+            {
+                "status": "published",
+                "cache_backend": cache.backend_name,
+                "gold_snapshot_id": record.gold_snapshot_id,
+                "mlflow_run_id": record.mlflow_run_id,
+                "horizon": record.forecast_bundle.horizon,
+                "dates": record.forecast_bundle.dates,
+            },
+            indent=2,
+        )
+    )
+
+
+@app.command()
+def serve(
+    host: str = typer.Option("0.0.0.0", "--host", help="Bind host for the FastAPI server."),
+    port: int = typer.Option(8000, "--port", help="Bind port for the FastAPI server."),
+    warehouse_path: str | None = typer.Option(
+        None, "--warehouse-path", help="Override local or S3 Iceberg warehouse path."
+    ),
+) -> None:
+    """Start the FastAPI Treasury Forecast & Tax-Shock Simulation server locally."""
+    import uvicorn
+
+    from fiscast.serving.app import create_app
+
+    settings = _make_settings(warehouse_path)
+    uvicorn.run(create_app(settings=settings), host=host, port=port)
 
 
 @app.command()

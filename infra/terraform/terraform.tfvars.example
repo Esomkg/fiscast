@@ -1,0 +1,7 @@
+project_name           = "fiscast"
+environment            = "dev"
+aws_region             = "us-east-1"
+lambda_image_tag       = "latest"
+enable_lambda_function = false
+budget_limit_usd       = "1.0"
+budget_alert_email     = "you@example.com"

@@ -43,7 +43,11 @@ fiscast evaluate-gate --folds 4 --horizon 5 --model-card-out artifacts/model_car
 # 7. Run head-to-head LightGBM vs PyTorch TFT champion/challenger selection per tax category
 fiscast compete --folds 4 --horizon 5 --tft-epochs 40
 
-# 8. Inspect Iceberg snapshots and DuckDB row/date summaries
+# 8. Publish reconciled forecasts to cache and serve the FastAPI /forecast & /simulate API
+fiscast publish-forecast --folds 4 --horizon 5
+fiscast serve --port 8000
+
+# 9. Inspect Iceberg snapshots and DuckDB row/date summaries
 fiscast status
 ```
 
@@ -60,7 +64,7 @@ pytest -v
 - **M2 (Done):** dbt point-in-time feature pipeline (`gold.daily_tax_features`) + zero-leakage tests + Seasonal Naive & ETS probabilistic baselines with rolling-origin backtesting.
 - **M3 (Done):** Ray-parallelized LightGBM Quantile + hierarchical bottom-up reconciliation + MLflow tracking with Iceberg snapshot lineage.
 - **M4 (Done):** GitHub Actions rolling-origin backtest promotion gate (WAPE, Mean Pinball Loss, 80% calibration coverage) + automated Model Cards + MLflow Registry `@staging` promotion.
-- **M5 (Current):** PyTorch Temporal Fusion Transformer (TFT) challenger + Ray-parallelized head-to-head champion/challenger selection per tax category.
-- **M6:** Modular Terraform ($0/mo AWS Lambda + S3/Iceberg + DynamoDB + $1 Budget) + FastAPI API + CI-tested `kind`/Argo Rollouts.
+- **M5 (Done):** PyTorch Temporal Fusion Transformer (TFT) challenger + Ray-parallelized head-to-head champion/challenger selection per tax category.
+- **M6 (Current):** Modular `$0/mo` Terraform AWS stack (S3/Iceberg, DynamoDB cache, Lambda Docker FastAPI `/forecast` & `/simulate` API, `$1` AWS Budgets guardrail) + OpenTelemetry tracing + Argo Rollouts canary manifests.
 - **M7:** Daily Step Functions online loop (realized error scoring, drift alerts, weekly retraining).
 - **M8:** Interactive Treasury forecast & tax-shock dashboard.

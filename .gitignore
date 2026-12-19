@@ -12,3 +12,8 @@ mlartifacts/
 artifacts/
 .env
 .DS_Store
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars

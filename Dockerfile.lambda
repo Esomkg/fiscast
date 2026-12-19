@@ -1,0 +1,16 @@
+FROM public.ecr.aws/lambda/python:3.12
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    FISCAST_SERVING_VARIANT=lambda
+
+RUN dnf install -y libgomp && dnf clean all
+
+COPY pyproject.toml README.md ${LAMBDA_TASK_ROOT}/
+COPY fiscast ${LAMBDA_TASK_ROOT}/fiscast
+
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir "torch>=2.3.0" --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir ${LAMBDA_TASK_ROOT}
+
+CMD ["fiscast.serving.lambda_handler.handler"]
