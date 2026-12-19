@@ -367,12 +367,12 @@ def create_app(
 
     @app.get("/monitoring")
     def monitoring() -> dict[str, Any]:
-        from fiscast.monitoring.online_eval import monitoring_report_path
+        from fiscast.monitoring.online_eval import load_latest_monitoring_report
 
-        path = monitoring_report_path(cfg)
-        if not path.exists():
+        report = load_latest_monitoring_report(cfg)
+        if report is None:
             return {"status": "no_monitoring_report"}
-        return json.loads(path.read_text(encoding="utf-8"))
+        return report
 
     @app.get("/metrics")
     def metrics() -> dict[str, Any]:

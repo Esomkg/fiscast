@@ -13,6 +13,7 @@ def load_iceberg_catalog(settings: FiscastSettings | None = None) -> Catalog:
             **{
                 "type": "glue",
                 "warehouse": cfg.resolved_warehouse_uri(),
+                "client.region": cfg.aws_region,
             },
         )
 
