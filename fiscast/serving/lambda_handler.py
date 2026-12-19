@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date, timedelta
 from typing import Any
 
 from mangum import Mangum
@@ -18,7 +19,11 @@ def _dispatch_scheduled_task(task: str, event: dict[str, Any]) -> dict[str, Any]
         from fiscast.features.build_features import run_feature_pipeline
         from fiscast.pipeline.ingest import run_ingestion
 
-        ingest_report = run_ingestion(incremental=True, settings=settings)
+        initial_backfill_days = int(event.get("initial_backfill_days", 90))
+        bootstrap_start = date.today() - timedelta(days=initial_backfill_days)
+        ingest_report = run_ingestion(
+            start_date=bootstrap_start, incremental=True, settings=settings
+        )
         feature_report = run_feature_pipeline(settings=settings)
         return {
             "task": task,
