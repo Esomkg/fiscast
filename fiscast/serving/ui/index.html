@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fiscast — U.S. Treasury &amp; Tax Receipt Forecasting Control Plane</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-alt: #162033;
+      --border: #24324a;
+      --text: #e5edf9;
+      --muted: #93a4be;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.18);
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --purple: #a78bfa;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 28px;
+      background: linear-gradient(90deg, #0f172a 0%, #111d35 100%);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #fff;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: 0.2px;
+    }
+    .brand p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .header-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12px;
+    }
+    .pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .pill.ok { color: var(--green); border-color: rgba(52, 211, 153, 0.35); }
+    .pill.warn { color: var(--amber); border-color: rgba(251, 191, 36, 0.35); }
+    .pill.crit { color: var(--red); border-color: rgba(248, 113, 113, 0.35); }
+    main {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 22px 24px 48px;
+      display: grid;
+      gap: 18px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .kpi-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+    }
+    .kpi-value {
+      font-size: 24px;
+      font-weight: 700;
+      margin: 6px 0 4px;
+      font-family: var(--mono);
+    }
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .main-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr);
+      gap: 18px;
+    }
+    @media (max-width: 980px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .card-header h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    select, input[type="range"], button {
+      font-family: var(--font);
+    }
+    select {
+      background: var(--panel-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+    .chart-wrap {
+      position: relative;
+      width: 100%;
+      min-height: 320px;
+    }
+    svg.fan-chart {
+      width: 100%;
+      height: 330px;
+      display: block;
+    }
+    .legend {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .swatch {
+      width: 12px;
+      height: 4px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+    .tooltip {
+      position: absolute;
+      pointer-events: none;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-family: var(--mono);
+      display: none;
+      z-index: 10;
+      min-width: 185px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .form-row {
+      display: grid;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .form-row label {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+    }
+    .preset-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    button.btn {
+      background: var(--panel-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button.btn:hover { border-color: var(--accent); color: var(--accent); }
+    button.btn-primary {
+      background: #0284c7;
+      border-color: #0ea5e9;
+      color: #fff;
+      font-weight: 600;
+      padding: 8px 14px;
+      width: 100%;
+    }
+    button.btn-primary:hover { background: #0369a1; color: #fff; }
+    .sim-result {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 8px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .sim-delta {
+      font-family: var(--mono);
+      font-size: 18px;
+      font-weight: 700;
+      margin: 4px 0;
+    }
+    .tables-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+      gap: 18px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    th, td {
+      padding: 8px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    td.num, th.num { text-align: right; font-family: var(--mono); }
+    .banner {
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      color: var(--amber);
+      font-size: 13px;
+      display: none;
+    }
+    .footer-note {
+      text-align: center;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">F</div>
+      <div>
+        <h1>Fiscast — U.S. Treasury &amp; Tax Receipt Forecasting</h1>
+        <p>Apache Iceberg Lakehouse &bull; Probabilistic P10/P50/P90 &bull; $0/mo Serverless AWS Stack</p>
+      </div>
+    </div>
+    <div class="header-meta">
+      <span id="pill-health" class="pill">Loading...</span>
+      <span id="pill-model" class="pill">Model: —</span>
+      <span id="pill-snapshot" class="pill">Iceberg Snapshot: —</span>
+      <span id="pill-latency" class="pill">p95: —</span>
+      <button class="btn" id="btn-refresh">Refresh</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="status-banner" class="banner"></div>
+
+    <section class="kpi-grid">
+      <div class="card">
+        <div class="kpi-label">5-Day Projected Net Cashflow (P50)</div>
+        <div id="kpi-net" class="kpi-value">—</div>
+        <div id="kpi-net-band" class="kpi-sub">P10–P90 interval: —</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">5-Day Tax Deposits (P50)</div>
+        <div id="kpi-deposits" class="kpi-value" style="color: var(--green);">—</div>
+        <div id="kpi-deposits-sub" class="kpi-sub">Reconciled bottom-up inflows</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">5-Day Outflows &amp; Refunds (P50)</div>
+        <div id="kpi-withdrawals" class="kpi-value" style="color: var(--amber);">—</div>
+        <div id="kpi-withdrawals-sub" class="kpi-sub">Reconciled bottom-up outflows</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Online Drift &amp; Accuracy Health</div>
+        <div id="kpi-drift" class="kpi-value">—</div>
+        <div id="kpi-drift-sub" class="kpi-sub">Realized WAPE / 80% coverage</div>
+      </div>
+    </section>
+
+    <section class="main-grid">
+      <div class="card">
+        <div class="card-header">
+          <h2>Probabilistic Forecast Fan Chart (P10 / P50 / P90)</h2>
+          <select id="series-select" aria-label="Select Treasury series"></select>
+        </div>
+        <div class="chart-wrap">
+          <svg id="fan-chart" class="fan-chart" viewBox="0 0 820 330" role="img" aria-label="Probabilistic Treasury forecast fan chart"></svg>
+          <div id="chart-tooltip" class="tooltip"></div>
+        </div>
+        <div class="legend">
+          <span><i class="swatch" style="background:#94a3b8;"></i> Historical Actuals</span>
+          <span><i class="swatch" style="background:rgba(56,189,248,0.35);height:10px;"></i> P10–P90 Uncertainty Band</span>
+          <span><i class="swatch" style="background:#38bdf8;"></i> Baseline P50 Forecast</span>
+          <span><i class="swatch" style="background:#a78bfa;border-top:2px dashed #a78bfa;height:0;"></i> Simulated Shock P50</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>What-If Tax Shock Simulator</h2>
+        </div>
+        <div class="preset-row">
+          <button class="btn" data-bucket="corporate_income_tax" data-pct="-15" data-macro="0">Corp Tax -15%</button>
+          <button class="btn" data-bucket="withheld_income_employment_tax" data-pct="10" data-macro="0">Payroll +10%</button>
+          <button class="btn" data-bucket="individual_tax_refunds" data-pct="20" data-macro="0">Refunds +20%</button>
+          <button class="btn" data-bucket="" data-pct="0" data-macro="-10">Recession -10%</button>
+          <button class="btn" id="btn-reset-shock">Reset</button>
+        </div>
+        <div class="form-row">
+          <label for="sim-bucket">Tax Category</label>
+          <select id="sim-bucket"></select>
+        </div>
+        <div class="form-row">
+          <label for="sim-pct">Category Shock <strong id="sim-pct-label">0%</strong></label>
+          <input id="sim-pct" type="range" min="-50" max="50" step="1" value="0" />
+        </div>
+        <div class="form-row">
+          <label for="sim-macro">Macro Economy Shock <strong id="sim-macro-label">0%</strong></label>
+          <input id="sim-macro" type="range" min="-30" max="30" step="1" value="0" />
+        </div>
+        <button id="btn-simulate" class="btn btn-primary">Run Tax-Shock Simulation</button>
+        <div id="sim-output" class="sim-result">
+          Adjust the slider or pick a fiscal preset to quantify the reconciled P10/P50/P90 net Treasury cashflow impact.
+        </div>
+      </div>
+    </section>
+
+    <section class="tables-grid">
+      <div class="card">
+        <div class="card-header">
+          <h2>Category Forecast Breakdown (5-Day Horizon)</h2>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Tax Bucket</th>
+              <th>Type</th>
+              <th class="num">P10 Total</th>
+              <th class="num">P50 Total</th>
+              <th class="num">P90 Total</th>
+            </tr>
+          </thead>
+          <tbody id="category-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Online PSI Drift &amp; Retrain Policy</h2>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Tax Bucket</th>
+              <th>Type</th>
+              <th class="num">Ref Mean</th>
+              <th class="num">Cur Mean</th>
+              <th class="num">PSI</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="drift-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="footer-note">
+      Powered by FastAPI, PyIceberg, DuckDB, LightGBM Quantile / PyTorch TFT, MLflow, OpenTelemetry &amp; U.S. Treasury Fiscal Data API &bull; <a href="/docs" style="color:var(--accent);">OpenAPI Docs</a>
+    </div>
+  </main>
+
+  <script>
+    const state = {
+      forecast: null,
+      history: null,
+      monitoring: null,
+      metrics: null,
+      shockOverlay: null,
+    };
+
+    const fmtMoney = (millions) => {
+      if (millions === null || millions === undefined || Number.isNaN(millions)) return "—";
+      const sign = millions < 0 ? "-" : "";
+      const abs = Math.abs(millions);
+      if (abs >= 1000) return `${sign}$${(abs / 1000).toFixed(2)}B`;
+      return `${sign}$${abs.toFixed(1)}M`;
+    };
+
+    const sum = (arr) => (arr || []).reduce((acc, v) => acc + Number(v || 0), 0);
+
+    const prettyBucket = (name) =>
+      String(name || "")
+        .replace(/_/g, " ")
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+
+    async function fetchJson(url, opts) {
+      const resp = await fetch(url, opts);
+      const data = await resp.json().catch(() => ({}));
+      return { ok: resp.ok, status: resp.status, data };
+    }
+
+    function showBanner(msg) {
+      const el = document.getElementById("status-banner");
+      if (!msg) {
+        el.style.display = "none";
+        return;
+      }
+      el.textContent = msg;
+      el.style.display = "block";
+    }
+
+    function getSeriesOptions() {
+      const opts = [
+        { key: "net_cashflow", label: "Net Treasury Cashflow (Reconciled)" },
+        { key: "total:Deposits", label: "Total Deposits (All Tax Buckets)" },
+        { key: "total:Withdrawals", label: "Total Withdrawals & Refunds" },
+      ];
+      if (state.forecast && state.forecast.bottom_level) {
+        for (const s of state.forecast.bottom_level) {
+          opts.push({
+            key: `leaf:${s.name}:${s.transaction_type}`,
+            label: `${prettyBucket(s.name)} (${s.transaction_type})`,
+          });
+        }
+      }
+      return opts;
+    }
+
+    function resolveForecastSeries(key) {
+      const f = state.forecast;
+      if (!f) return null;
+      if (key === "net_cashflow") return f.net_cashflow;
+      if (key.startsWith("total:")) {
+        const tx = key.split(":")[1];
+        return (f.transaction_totals || []).find((s) => s.transaction_type === tx) || null;
+      }
+      if (key.startsWith("leaf:")) {
+        const [, name, tx] = key.split(":");
+        return (f.bottom_level || []).find((s) => s.name === name && s.transaction_type === tx) || null;
+      }
+      return f.net_cashflow;
+    }
+
+    function resolveHistorySeries(key) {
+      const h = state.history;
+      if (!h || !h.series) return [];
+      if (key === "net_cashflow") {
+        return h.net_cashflow || [];
+      }
+      if (key.startsWith("total:")) {
+        const tx = key.split(":")[1];
+        return (h.transaction_totals || {})[tx] || [];
+      }
+      if (key.startsWith("leaf:")) {
+        const [, name, tx] = key.split(":");
+        const found = (h.series || []).find((s) => s.tax_bucket === name && s.transaction_type === tx);
+        return found ? found.points : [];
+      }
+      return [];
+    }
+
+    function resolveShockOverlay(key) {
+      const sim = state.shockOverlay;
+      if (!sim || !sim.shocked_forecast) return null;
+      const sf = sim.shocked_forecast;
+      if (key === "net_cashflow") return sf.net_cashflow;
+      if (key.startsWith("total:")) {
+        const tx = key.split(":")[1];
+        return (sf.transaction_totals || []).find((s) => s.transaction_type === tx) || null;
+      }
+      if (key.startsWith("leaf:")) {
+        const [, name, tx] = key.split(":");
+        return (sf.bottom_level || []).find((s) => s.name === name && s.transaction_type === tx) || null;
+      }
+      return null;
+    }
+
+    function renderFanChart() {
+      const svg = document.getElementById("fan-chart");
+      const tooltip = document.getElementById("chart-tooltip");
+      const key = document.getElementById("series-select").value || "net_cashflow";
+      const fc = resolveForecastSeries(key);
+      const hist = resolveHistorySeries(key);
+      const shocked = resolveShockOverlay(key);
+
+      if (!fc) {
+        svg.innerHTML = `<text x="410" y="165" text-anchor="middle" fill="#93a4be" font-size="14">No cached forecast available. Run fiscast publish-forecast to populate.</text>`;
+        return;
+      }
+
+      const histPoints = hist.slice(-20).map((p) => ({
+        date: p.date,
+        actual: Number(p.value),
+        isForecast: false,
+      }));
+      const fcPoints = (fc.dates || []).map((d, i) => ({
+        date: d,
+        p10: Number(fc.p10[i]),
+        p50: Number(fc.p50[i]),
+        p90: Number(fc.p90[i]),
+        shockP50: shocked ? Number(shocked.p50[i]) : null,
+        isForecast: true,
+      }));
+
+      const allPoints = [...histPoints, ...fcPoints];
+      const values = [];
+      for (const p of allPoints) {
+        if (p.isForecast) {
+          values.push(p.p10, p.p50, p.p90);
+          if (p.shockP50 !== null) values.push(p.shockP50);
+        } else {
+          values.push(p.actual);
+        }
+      }
+      let minV = Math.min(...values);
+      let maxV = Math.max(...values);
+      if (minV === maxV) { minV -= 10; maxV += 10; }
+      const pad = (maxV - minV) * 0.12;
+      minV -= pad;
+      maxV += pad;
+
+      const W = 820, H = 330;
+      const m = { top: 20, right: 24, bottom: 42, left: 74 };
+      const plotW = W - m.left - m.right;
+      const plotH = H - m.top - m.bottom;
+
+      const xFor = (idx) =>
+        allPoints.length <= 1 ? m.left + plotW / 2 : m.left + (idx / (allPoints.length - 1)) * plotW;
+      const yFor = (val) => m.top + plotH - ((val - minV) / (maxV - minV)) * plotH;
+
+      const parts = [];
+      // Horizontal grid lines
+      for (let i = 0; i <= 4; i++) {
+        const val = minV + ((maxV - minV) * i) / 4;
+        const y = yFor(val);
+        parts.push(`<line x1="${m.left}" y1="${y}" x2="${W - m.right}" y2="${y}" stroke="#1e293b" stroke-width="1" />`);
+        parts.push(`<text x="${m.left - 10}" y="${y + 4}" text-anchor="end" fill="#93a4be" font-size="11" font-family="monospace">${fmtMoney(val)}</text>`);
+      }
+
+      // Forecast origin divider
+      if (histPoints.length > 0 && fcPoints.length > 0) {
+        const originX = xFor(histPoints.length - 1);
+        parts.push(`<line x1="${originX}" y1="${m.top}" x2="${originX}" y2="${H - m.bottom}" stroke="#475569" stroke-dasharray="4 4" stroke-width="1.2" />`);
+        parts.push(`<text x="${originX + 6}" y="${m.top + 12}" fill="#93a4be" font-size="10">Forecast Origin</text>`);
+      }
+
+      // P10-P90 shaded fan band
+      if (fcPoints.length > 0) {
+        const startIdx = histPoints.length;
+        const upper = fcPoints.map((p, i) => `${xFor(startIdx + i)},${yFor(p.p90)}`);
+        const lower = [...fcPoints].reverse().map((p, i) => `${xFor(startIdx + fcPoints.length - 1 - i)},${yFor(p.p10)}`);
+        const bridge = histPoints.length > 0
+          ? [`${xFor(startIdx - 1)},${yFor(histPoints[histPoints.length - 1].actual)}`]
+          : [];
+        const poly = [...bridge, ...upper, ...lower].join(" ");
+        parts.push(`<polygon points="${poly}" fill="rgba(56, 189, 248, 0.22)" stroke="none" />`);
+      }
+
+      // Historical actuals line
+      if (histPoints.length > 1) {
+        const d = histPoints.map((p, i) => `${i === 0 ? "M" : "L"}${xFor(i)},${yFor(p.actual)}`).join(" ");
+        parts.push(`<path d="${d}" fill="none" stroke="#94a3b8" stroke-width="2" />`);
+      }
+
+      // Baseline P50 line (bridged from last historical actual)
+      if (fcPoints.length > 0) {
+        const startIdx = histPoints.length;
+        const segs = [];
+        if (histPoints.length > 0) {
+          segs.push(`M${xFor(startIdx - 1)},${yFor(histPoints[histPoints.length - 1].actual)}`);
+        }
+        fcPoints.forEach((p, i) => {
+          segs.push(`${segs.length === 0 ? "M" : "L"}${xFor(startIdx + i)},${yFor(p.p50)}`);
+        });
+        parts.push(`<path d="${segs.join(" ")}" fill="none" stroke="#38bdf8" stroke-width="2.6" />`);
+
+        // Shocked P50 overlay
+        if (shocked) {
+          const shockSegs = [];
+          if (histPoints.length > 0) {
+            shockSegs.push(`M${xFor(startIdx - 1)},${yFor(histPoints[histPoints.length - 1].actual)}`);
+          }
+          fcPoints.forEach((p, i) => {
+            shockSegs.push(`${shockSegs.length === 0 ? "M" : "L"}${xFor(startIdx + i)},${yFor(p.shockP50)}`);
+          });
+          parts.push(`<path d="${shockSegs.join(" ")}" fill="none" stroke="#a78bfa" stroke-width="2.4" stroke-dasharray="6 4" />`);
+        }
+      }
+
+      // X-axis labels (every ~4 points + last)
+      const step = Math.max(1, Math.ceil(allPoints.length / 7));
+      allPoints.forEach((p, i) => {
+        if (i % step === 0 || i === allPoints.length - 1) {
+          parts.push(`<text x="${xFor(i)}" y="${H - m.bottom + 20}" text-anchor="middle" fill="#93a4be" font-size="10" font-family="monospace">${p.date.slice(5)}</text>`);
+        }
+      });
+
+      // Interactive point markers
+      allPoints.forEach((p, i) => {
+        const cx = xFor(i);
+        const cy = yFor(p.isForecast ? p.p50 : p.actual);
+        const fill = p.isForecast ? "#38bdf8" : "#cbd5e1";
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="4.2" fill="${fill}" stroke="#0b1120" stroke-width="1.5" data-idx="${i}" style="cursor:pointer;" />`);
+      });
+
+      svg.innerHTML = parts.join("");
+
+      svg.querySelectorAll("circle[data-idx]").forEach((circle) => {
+        circle.addEventListener("mouseenter", (ev) => {
+          const idx = Number(circle.getAttribute("data-idx"));
+          const p = allPoints[idx];
+          if (p.isForecast) {
+            tooltip.innerHTML = `
+              <div style="color:#38bdf8;font-weight:700;margin-bottom:4px;">${p.date} (Forecast)</div>
+              <div>P90: ${fmtMoney(p.p90)}</div>
+              <div>P50: <strong>${fmtMoney(p.p50)}</strong></div>
+              <div>P10: ${fmtMoney(p.p10)}</div>
+              ${p.shockP50 !== null ? `<div style="color:#a78bfa;margin-top:3px;">Shock P50: ${fmtMoney(p.shockP50)}</div>` : ""}
+            `;
+          } else {
+            tooltip.innerHTML = `
+              <div style="color:#cbd5e1;font-weight:700;margin-bottom:4px;">${p.date} (Actual)</div>
+              <div>Realized: <strong>${fmtMoney(p.actual)}</strong></div>
+            `;
+          }
+          const rect = svg.getBoundingClientRect();
+          tooltip.style.display = "block";
+          const left = Math.min(rect.width - 200, Math.max(8, ev.clientX - rect.left + 12));
+          const top = Math.max(8, ev.clientY - rect.top - 70);
+          tooltip.style.left = `${left}px`;
+          tooltip.style.top = `${top}px`;
+        });
+        circle.addEventListener("mouseleave", () => {
+          tooltip.style.display = "none";
+        });
+      });
+    }
+
+    function renderTablesAndKPIs() {
+      const f = state.forecast;
+      const mon = state.monitoring;
+      const met = state.metrics;
+
+      if (met) {
+        document.getElementById("pill-latency").textContent = `p95: ${Number(met.latency_p95_ms || 0).toFixed(1)}ms`;
+      }
+
+      if (f) {
+        document.getElementById("pill-model").textContent = `Model: ${f.model_name}`;
+        document.getElementById("pill-snapshot").textContent = `Iceberg Snapshot: ${f.gold_snapshot_id ?? "—"}`;
+        const netP50 = sum(f.net_cashflow.p50);
+        const netP10 = sum(f.net_cashflow.p10);
+        const netP90 = sum(f.net_cashflow.p90);
+        document.getElementById("kpi-net").textContent = fmtMoney(netP50);
+        document.getElementById("kpi-net-band").textContent = `P10–P90: ${fmtMoney(netP10)} to ${fmtMoney(netP90)}`;
+
+        const dep = (f.transaction_totals || []).find((s) => s.transaction_type === "Deposits");
+        const wdr = (f.transaction_totals || []).find((s) => s.transaction_type === "Withdrawals");
+        document.getElementById("kpi-deposits").textContent = dep ? fmtMoney(sum(dep.p50)) : "—";
+        document.getElementById("kpi-withdrawals").textContent = wdr ? fmtMoney(sum(wdr.p50)) : "—";
+
+        // Category breakdown table
+        const tbody = document.getElementById("category-tbody");
+        tbody.innerHTML = (f.bottom_level || [])
+          .map(
+            (s) => `
+          <tr>
+            <td>${prettyBucket(s.name)}</td>
+            <td>${s.transaction_type}</td>
+            <td class="num">${fmtMoney(sum(s.p10))}</td>
+            <td class="num"><strong>${fmtMoney(sum(s.p50))}</strong></td>
+            <td class="num">${fmtMoney(sum(s.p90))}</td>
+          </tr>`
+          )
+          .join("");
+
+        // Populate simulator tax bucket dropdown
+        const simBucket = document.getElementById("sim-bucket");
+        const uniqueBuckets = [...new Set((f.bottom_level || []).map((s) => s.name))];
+        if (simBucket.options.length === 0) {
+          uniqueBuckets.forEach((b) => {
+            const opt = document.createElement("option");
+            opt.value = b;
+            opt.textContent = prettyBucket(b);
+            simBucket.appendChild(opt);
+          });
+        }
+      }
+
+      // Monitoring & PSI Drift
+      const driftBody = document.getElementById("drift-tbody");
+      if (mon && mon.drift_results) {
+        const maxPsi = Number(mon.max_psi || 0);
+        const driftEl = document.getElementById("kpi-drift");
+        driftEl.textContent = `Max PSI ${maxPsi.toFixed(3)}`;
+        driftEl.style.color = maxPsi >= 0.25 ? "var(--red)" : maxPsi >= 0.1 ? "var(--amber)" : "var(--green)";
+        const acc = mon.realized_accuracy || {};
+        const wapeStr = acc.wape !== null && acc.wape !== undefined ? `${(acc.wape * 100).toFixed(1)}%` : "Pending";
+        const covStr = acc.coverage_80 !== null && acc.coverage_80 !== undefined ? `${(acc.coverage_80 * 100).toFixed(0)}%` : "Pending";
+        document.getElementById("kpi-drift-sub").textContent = `WAPE: ${wapeStr} | 80% Cov: ${covStr}`;
+
+        driftBody.innerHTML = mon.drift_results
+          .map((d) => {
+            const cls = d.severity === "critical" ? "crit" : d.severity === "warning" ? "warn" : "ok";
+            return `
+            <tr>
+              <td>${prettyBucket(d.tax_bucket)}</td>
+              <td>${d.transaction_type}</td>
+              <td class="num">${fmtMoney(d.reference_mean)}</td>
+              <td class="num">${fmtMoney(d.current_mean)}</td>
+              <td class="num">${d.psi !== null && d.psi !== undefined ? Number(d.psi).toFixed(3) : "—"}</td>
+              <td><span class="pill ${cls}">${d.severity}</span></td>
+            </tr>`;
+          })
+          .join("");
+      } else {
+        document.getElementById("kpi-drift").textContent = "No Report";
+        driftBody.innerHTML = `<tr><td colspan="6" style="color:var(--muted);">Run <code>fiscast monitor</code> to generate realized accuracy and PSI drift metrics.</td></tr>`;
+      }
+    }
+
+    async function runSimulation() {
+      const bucket = document.getElementById("sim-bucket").value;
+      const pct = Number(document.getElementById("sim-pct").value);
+      const macroPct = Number(document.getElementById("sim-macro").value);
+      const out = document.getElementById("sim-output");
+
+      if (pct === 0 && macroPct === 0) {
+        state.shockOverlay = null;
+        out.textContent = "Baseline selected (0% shock). Move a slider to simulate a fiscal shock.";
+        renderFanChart();
+        return;
+      }
+
+      const bucketShocks = bucket && pct !== 0 ? { [bucket]: pct / 100.0 } : {};
+      const res = await fetchJson("/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scenario_name: `${bucket || "macro"}_${pct}pct_m${macroPct}pct`,
+          bucket_shocks_pct: bucketShocks,
+          macro_shock_pct: macroPct / 100.0,
+        }),
+      });
+      if (!res.ok) {
+        out.textContent = `Simulation error (${res.status}): ${res.data.detail || "Unable to simulate."}`;
+        return;
+      }
+      state.shockOverlay = res.data;
+      const delta = Number(res.data.net_impact_usd_millions || 0);
+      const deltaColor = delta >= 0 ? "var(--green)" : "var(--red)";
+      const labelParts = [];
+      if (bucket && pct !== 0) labelParts.push(`${prettyBucket(bucket)} ${pct > 0 ? "+" : ""}${pct}%`);
+      if (macroPct !== 0) labelParts.push(`Macro ${macroPct > 0 ? "+" : ""}${macroPct}%`);
+      out.innerHTML = `
+        <div><strong>${labelParts.join(" + ")}</strong></div>
+        <div class="sim-delta" style="color:${deltaColor};">${delta >= 0 ? "+" : ""}${fmtMoney(delta)}</div>
+        <div style="color:var(--muted);">5-day P50 net cashflow impact (Baseline ${fmtMoney(res.data.baseline_net_p50_total)} &rarr; Shocked ${fmtMoney(res.data.shocked_net_p50_total)}).</div>
+      `;
+      renderFanChart();
+    }
+
+    async function loadDashboard() {
+      const [healthRes, forecastRes, historyRes, monRes, metRes] = await Promise.all([
+        fetchJson("/health"),
+        fetchJson("/forecast"),
+        fetchJson("/api/history?days=30"),
+        fetchJson("/monitoring"),
+        fetchJson("/metrics"),
+      ]);
+
+      const healthPill = document.getElementById("pill-health");
+      if (healthRes.ok) {
+        healthPill.textContent = `API: ${healthRes.data.status.toUpperCase()} (${healthRes.data.serving_variant})`;
+        healthPill.className = `pill ${healthRes.data.cache_populated ? "ok" : "warn"}`;
+      } else {
+        healthPill.textContent = "API: DEGRADED";
+        healthPill.className = "pill crit";
+      }
+
+      state.forecast = forecastRes.ok ? forecastRes.data : null;
+      state.history = historyRes.ok ? historyRes.data : null;
+      state.monitoring = monRes.ok && monRes.data.status !== "no_monitoring_report" ? monRes.data : null;
+      state.metrics = metRes.ok ? metRes.data : null;
+
+      if (!state.forecast) {
+        showBanner("Forecast cache is currently empty. Run `fiscast publish-forecast` to populate P10/P50/P90 Treasury forecasts.");
+      } else {
+        showBanner("");
+      }
+
+      const sel = document.getElementById("series-select");
+      const currentVal = sel.value || "net_cashflow";
+      sel.innerHTML = "";
+      getSeriesOptions().forEach((o) => {
+        const opt = document.createElement("option");
+        opt.value = o.key;
+        opt.textContent = o.label;
+        sel.appendChild(opt);
+      });
+      sel.value = currentVal;
+
+      renderTablesAndKPIs();
+      renderFanChart();
+    }
+
+    document.getElementById("series-select").addEventListener("change", renderFanChart);
+    document.getElementById("btn-refresh").addEventListener("click", loadDashboard);
+    document.getElementById("sim-pct").addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      document.getElementById("sim-pct-label").textContent = `${v > 0 ? "+" : ""}${v}%`;
+    });
+    document.getElementById("sim-macro").addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      document.getElementById("sim-macro-label").textContent = `${v > 0 ? "+" : ""}${v}%`;
+    });
+    document.getElementById("btn-simulate").addEventListener("click", runSimulation);
+    document.getElementById("btn-reset-shock").addEventListener("click", () => {
+      document.getElementById("sim-pct").value = "0";
+      document.getElementById("sim-pct-label").textContent = "0%";
+      document.getElementById("sim-macro").value = "0";
+      document.getElementById("sim-macro-label").textContent = "0%";
+      state.shockOverlay = null;
+      document.getElementById("sim-output").textContent = "Simulation reset to baseline forecast.";
+      renderFanChart();
+    });
+    document.querySelectorAll(".preset-row button[data-bucket]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.dataset.bucket) {
+          document.getElementById("sim-bucket").value = btn.dataset.bucket;
+        }
+        const pct = Number(btn.dataset.pct || 0);
+        const macro = Number(btn.dataset.macro || 0);
+        document.getElementById("sim-pct").value = String(pct);
+        document.getElementById("sim-pct-label").textContent = `${pct > 0 ? "+" : ""}${pct}%`;
+        document.getElementById("sim-macro").value = String(macro);
+        document.getElementById("sim-macro-label").textContent = `${macro > 0 ? "+" : ""}${macro}%`;
+        runSimulation();
+      });
+    });
+
+    loadDashboard();
+  </script>
+</body>
+</html>

@@ -43,16 +43,19 @@ fiscast evaluate-gate --folds 4 --horizon 5 --model-card-out artifacts/model_car
 # 7. Run head-to-head LightGBM vs PyTorch TFT champion/challenger selection per tax category
 fiscast compete --folds 4 --horizon 5 --tft-epochs 40
 
-# 8. Publish reconciled forecasts to cache and serve the FastAPI /forecast & /simulate API
+# 8. Publish reconciled forecasts to cache and serve the FastAPI Control Plane & Dashboard UI
 fiscast publish-forecast --folds 4 --horizon 5
+fiscast monitor --no-auto-retrain --report-out artifacts/monitoring_report.json
 fiscast serve --port 8000
+# Open http://127.0.0.1:8000/ for P10/P50/P90 fan charts, PSI drift health & tax-shock simulator
 
-# 9. Run realized actuals-vs-forecast scoring, PSI drift detection, and conditional retrain
-fiscast monitor --auto-retrain --report-out artifacts/monitoring_report.json
-
-# 10. Inspect Iceberg snapshots and DuckDB row/date summaries
+# 9. Inspect Iceberg snapshots and DuckDB row/date summaries
 fiscast status
 ```
+
+## Operations & Deployment Runbook
+
+See [`docs/RUNBOOK.md`](docs/RUNBOOK.md) for the complete local quickstart, `$0/month` AWS Terraform deployment guide, daily online drift triage thresholds, Argo Rollouts canary verification, and teardown steps.
 
 ## Development
 
@@ -69,5 +72,5 @@ pytest -v
 - **M4 (Done):** GitHub Actions rolling-origin backtest promotion gate (WAPE, Mean Pinball Loss, 80% calibration coverage) + automated Model Cards + MLflow Registry `@staging` promotion.
 - **M5 (Done):** PyTorch Temporal Fusion Transformer (TFT) challenger + Ray-parallelized head-to-head champion/challenger selection per tax category.
 - **M6 (Done):** Modular `$0/mo` Terraform AWS stack (S3/Iceberg, DynamoDB cache, Lambda Docker FastAPI `/forecast` & `/simulate` API, `$1` AWS Budgets guardrail) + OpenTelemetry tracing + Argo Rollouts canary manifests.
-- **M7 (Current):** Daily online loop: realized actuals-vs-forecast scoring, PSI distribution drift detection, conditional auto-retrain, `/monitoring` API, Step Functions + EventBridge Scheduler Terraform module, and scheduled GitHub Actions workflow.
-- **M8:** Interactive Treasury forecast & tax-shock dashboard.
+- **M7 (Done):** Daily online loop: realized actuals-vs-forecast scoring, PSI distribution drift detection, conditional auto-retrain, `/monitoring` API, Step Functions + EventBridge Scheduler Terraform module, and scheduled GitHub Actions workflow.
+- **M8 (Done):** Interactive Treasury Forecast & Tax-Shock Dashboard UI served from FastAPI at `/` (`GET /`, `GET /api/history`) with P10/P50/P90 fan charts, realized accuracy & PSI drift health, interactive tax-shock simulator, and `docs/RUNBOOK.md`.

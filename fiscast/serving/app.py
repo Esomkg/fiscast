@@ -4,10 +4,13 @@ import json
 import logging
 import time
 from collections import deque
+from importlib import resources
 from typing import Any
 
 import numpy as np
+import pandas as pd
 from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import HTMLResponse
 from opentelemetry import trace
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
@@ -179,6 +182,113 @@ def create_app(
                 ),
             )
         return cached
+
+    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    def dashboard() -> HTMLResponse:
+        html = (
+            resources.files("fiscast.serving.ui")
+            .joinpath("index.html")
+            .read_text(encoding="utf-8")
+        )
+        return HTMLResponse(content=html)
+
+    @app.get("/api/history")
+    def history(
+        days: int = Query(30, ge=1, le=180, description="Trailing reporting dates to return."),
+    ) -> dict[str, Any]:
+        from fiscast.lakehouse.catalog import load_iceberg_catalog
+        from fiscast.lakehouse.tables import GOLD_TAX_FEATURES_TABLE, read_table_snapshot_as_pandas
+
+        try:
+            catalog = load_iceberg_catalog(cfg)
+            snapshot_id, df = read_table_snapshot_as_pandas(catalog, GOLD_TAX_FEATURES_TABLE)
+        except Exception:
+            return {
+                "status": "no_history",
+                "gold_snapshot_id": None,
+                "dates": [],
+                "net_cashflow": [],
+                "transaction_totals": {},
+                "series": [],
+            }
+
+        if df.empty:
+            return {
+                "status": "no_history",
+                "gold_snapshot_id": snapshot_id,
+                "dates": [],
+                "net_cashflow": [],
+                "transaction_totals": {},
+                "series": [],
+            }
+
+        work = df[["record_date", "tax_bucket", "transaction_type", "amount_usd_millions"]].copy()
+        work["date_iso"] = pd.to_datetime(work["record_date"]).dt.date.astype(str)
+        unique_dates = sorted(work["date_iso"].unique())[-days:]
+        work = work.loc[work["date_iso"].isin(unique_dates)].copy()
+        work["amount_usd_millions"] = work["amount_usd_millions"].astype(float)
+
+        # Transaction totals per day
+        tx_totals: dict[str, list[dict[str, Any]]] = {}
+        daily_by_tx = (
+            work.groupby(["transaction_type", "date_iso"], as_index=False)["amount_usd_millions"]
+            .sum()
+            .sort_values("date_iso")
+        )
+        dep_map: dict[str, float] = {}
+        wdr_map: dict[str, float] = {}
+        for tx_type, grp in daily_by_tx.groupby("transaction_type", sort=True):
+            pts = [
+                {"date": str(row["date_iso"]), "value": round(float(row["amount_usd_millions"]), 4)}
+                for _, row in grp.iterrows()
+            ]
+            tx_totals[str(tx_type)] = pts
+            if str(tx_type) == "Deposits":
+                dep_map = {p["date"]: p["value"] for p in pts}
+            elif str(tx_type) == "Withdrawals":
+                wdr_map = {p["date"]: p["value"] for p in pts}
+
+        net_cashflow = [
+            {
+                "date": d,
+                "value": round(dep_map.get(d, 0.0) - wdr_map.get(d, 0.0), 4),
+            }
+            for d in unique_dates
+        ]
+
+        series_list: list[dict[str, Any]] = []
+        grouped = (
+            work.groupby(["tax_bucket", "transaction_type", "date_iso"], as_index=False)[
+                "amount_usd_millions"
+            ]
+            .sum()
+            .sort_values(["tax_bucket", "transaction_type", "date_iso"])
+        )
+        for (bucket, tx_type), grp in grouped.groupby(
+            ["tax_bucket", "transaction_type"], sort=True
+        ):
+            series_list.append(
+                {
+                    "tax_bucket": str(bucket),
+                    "transaction_type": str(tx_type),
+                    "points": [
+                        {
+                            "date": str(row["date_iso"]),
+                            "value": round(float(row["amount_usd_millions"]), 4),
+                        }
+                        for _, row in grp.iterrows()
+                    ],
+                }
+            )
+
+        return {
+            "status": "ok",
+            "gold_snapshot_id": snapshot_id,
+            "dates": unique_dates,
+            "net_cashflow": net_cashflow,
+            "transaction_totals": tx_totals,
+            "series": series_list,
+        }
 
     @app.get("/health")
     def health() -> dict[str, Any]:

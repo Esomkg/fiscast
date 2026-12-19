@@ -49,6 +49,7 @@ include = ["fiscast*"]
 
 [tool.setuptools.package-data]
 "fiscast.features.sql" = ["*.sql"]
+"fiscast.serving.ui" = ["*.html"]
 
 [tool.ruff]
 target-version = "py310"
