@@ -47,14 +47,14 @@ def compute_psi(
     # Exclude boundary ties so np.histogram never collapses a non-constant reference into 1 bin.
     interior = inner[(inner > uniq_ref[0]) & (inner < uniq_ref[-1])]
     if interior.size == 0:
-        eps = max(1e-9, abs(uniq_ref[-1] - uniq_ref[0]) * 1e-6)
+        margin = max(3.0 * float(np.std(ref)), 0.1 * abs(float(np.median(ref))), 1e-6)
         mid = (
             0.5 * (uniq_ref[0] + uniq_ref[1])
             if np.all(inner <= uniq_ref[0])
             else 0.5 * (uniq_ref[-2] + uniq_ref[-1])
         )
-        # Keep out-of-range tail bins so shifts below min or above max are not merged with baseline.
-        edges = np.array([-np.inf, uniq_ref[0] - eps, mid, uniq_ref[-1] + eps, np.inf])
+        # Use 3-sigma tail bins so small new highs don't misfire while major shifts still trigger.
+        edges = np.array([-np.inf, uniq_ref[0] - margin, mid, uniq_ref[-1] + margin, np.inf])
     else:
         edges = np.concatenate(([-np.inf], interior, [np.inf]))
 

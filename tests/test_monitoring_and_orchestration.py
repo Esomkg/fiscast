@@ -35,10 +35,13 @@ def test_compute_psi_detects_stable_vs_shifted_distributions():
     assert compute_psi(ref, shifted) >= 0.25
 
     # Sparse/zero-inflated reference where median == min must still detect shift to daily positives
+    # without misfiring on a small new high at the same nonzero frequency.
     sparse_ref = np.array([0.0] * 30 + [100.0] * 10)
     sparse_stable = np.array([0.0] * 7 + [100.0] * 3)
+    sparse_small_high = np.array([0.0] * 7 + [105.0] * 3)
     sparse_shifted = np.array([100.0] * 10)
     assert compute_psi(sparse_ref, sparse_stable) < 0.10
+    assert compute_psi(sparse_ref, sparse_small_high) < 0.10
     assert compute_psi(sparse_ref, sparse_shifted) >= 0.25
 
     # Nearly flat baseline with one slightly higher day must still flag a sharp drop
