@@ -74,30 +74,6 @@
       font-size: 13px;
       color: var(--muted);
     }
-    .header-meta {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      flex-wrap: wrap;
-      font-family: var(--mono);
-      font-size: 11px;
-      color: var(--muted);
-    }
-    .pill {
-      padding: 3px 0;
-      border-bottom: 1px solid transparent;
-      font-family: var(--mono);
-      font-size: 11px;
-      color: var(--ink-soft);
-      white-space: nowrap;
-    }
-    .pill.ok { color: var(--green); border-bottom-color: rgba(22, 101, 52, 0.35); font-weight: 600; }
-    .pill.warn { color: var(--amber); border-bottom-color: rgba(180, 83, 9, 0.35); font-weight: 600; }
-    .pill.crit { color: var(--red); border-bottom-color: rgba(153, 27, 27, 0.35); font-weight: 600; }
-    .meta-sep {
-      color: var(--rule);
-      user-select: none;
-    }
     main {
       max-width: 1320px;
       margin: 0 auto;
@@ -374,16 +350,6 @@
         <span class="kicker">Fiscast &middot; Federal Cashflow Desk</span>
         <h1>U.S. Treasury &amp; Tax Receipt Forecast</h1>
         <p>Daily probabilistic P10/P50/P90 outlook reconciled across federal deposit and refund categories</p>
-      </div>
-      <div class="header-meta">
-        <span id="pill-health" class="pill">Loading...</span>
-        <span class="meta-sep">/</span>
-        <span id="pill-model" class="pill">Model: —</span>
-        <span class="meta-sep">/</span>
-        <span id="pill-snapshot" class="pill">Iceberg Snapshot: —</span>
-        <span class="meta-sep">/</span>
-        <span id="pill-latency" class="pill">p95: —</span>
-        <button class="btn" id="btn-refresh">Refresh</button>
       </div>
     </div>
   </header>
@@ -814,15 +780,8 @@
     function renderTablesAndKPIs() {
       const f = state.forecast;
       const mon = state.monitoring;
-      const met = state.metrics;
-
-      if (met) {
-        document.getElementById("pill-latency").textContent = `p95: ${Number(met.latency_p95_ms || 0).toFixed(1)}ms`;
-      }
 
       if (f) {
-        document.getElementById("pill-model").textContent = `Model: ${f.model_name}`;
-        document.getElementById("pill-snapshot").textContent = `Iceberg Snapshot: ${f.gold_snapshot_id ?? "—"}`;
         const netP50 = sum(f.net_cashflow.p50);
         const netP10 = sum(f.net_cashflow.p10);
         const netP90 = sum(f.net_cashflow.p90);
@@ -938,27 +897,15 @@
     }
 
     async function loadDashboard() {
-      const [healthRes, forecastRes, historyRes, monRes, metRes] = await Promise.all([
-        fetchJson("/health"),
+      const [forecastRes, historyRes, monRes] = await Promise.all([
         fetchJson("/forecast"),
         fetchJson("/api/history?days=30"),
         fetchJson("/monitoring"),
-        fetchJson("/metrics"),
       ]);
-
-      const healthPill = document.getElementById("pill-health");
-      if (healthRes.ok) {
-        healthPill.textContent = `API: ${healthRes.data.status.toUpperCase()} (${healthRes.data.serving_variant})`;
-        healthPill.className = `pill ${healthRes.data.cache_populated ? "ok" : "warn"}`;
-      } else {
-        healthPill.textContent = "API: DEGRADED";
-        healthPill.className = "pill crit";
-      }
 
       state.forecast = forecastRes.ok ? forecastRes.data : null;
       state.history = historyRes.ok ? historyRes.data : null;
       state.monitoring = monRes.ok && monRes.data.status !== "no_monitoring_report" ? monRes.data : null;
-      state.metrics = metRes.ok ? metRes.data : null;
 
       if (!state.forecast) {
         showBanner("Forecast cache is currently empty. Run `fiscast publish-forecast` to populate P10/P50/P90 Treasury forecasts.");
@@ -982,7 +929,6 @@
     }
 
     document.getElementById("series-select").addEventListener("change", renderFanChart);
-    document.getElementById("btn-refresh").addEventListener("click", loadDashboard);
     document.getElementById("sim-pct").addEventListener("input", (e) => {
       const v = Number(e.target.value);
       document.getElementById("sim-pct-label").textContent = `${v > 0 ? "+" : ""}${v}%`;
