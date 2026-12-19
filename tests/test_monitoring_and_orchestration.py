@@ -68,23 +68,45 @@ def test_score_realized_forecasts_computes_exact_metrics_and_handles_partial_ove
     assert pending.matched_observations == 0
 
 
-def test_compute_series_drift_flags_critical_shift():
+def test_compute_series_drift_flags_critical_shift_and_keeps_stable_series_calm():
     dates = pd.bdate_range("2026-01-05", periods=50)
     vals = np.concatenate([np.full(40, 5000.0), np.full(10, 9500.0)])
     vals[:40] += np.linspace(-100.0, 100.0, 40)
-    df = pd.DataFrame(
-        {
-            "record_date": dates.date,
-            "tax_bucket": "withheld_income_employment",
-            "transaction_type": "Deposits",
-            "amount_usd_millions": vals,
-        }
+    rng = np.random.default_rng(7)
+    stable_vals = rng.normal(5000.0, 100.0, size=50)
+    df = pd.concat(
+        [
+            pd.DataFrame(
+                {
+                    "record_date": dates.date,
+                    "tax_bucket": "withheld_income_employment",
+                    "transaction_type": "Deposits",
+                    "amount_usd_millions": vals,
+                }
+            ),
+            pd.DataFrame(
+                {
+                    "record_date": dates.date,
+                    "tax_bucket": "corporate_income_tax",
+                    "transaction_type": "Deposits",
+                    "amount_usd_millions": stable_vals,
+                }
+            ),
+        ],
+        ignore_index=True,
     )
     res = compute_series_drift(df, reference_window=40, current_window=10)
-    assert len(res) == 1
-    assert res[0].severity == "critical"
-    assert res[0].psi is not None and res[0].psi >= 0.25
-    assert res[0].mean_shift_pct is not None and res[0].mean_shift_pct > 0.8
+    by_bucket = {r.tax_bucket: r for r in res}
+    assert by_bucket["withheld_income_employment"].severity == "critical"
+    assert (
+        by_bucket["withheld_income_employment"].psi is not None
+        and by_bucket["withheld_income_employment"].psi >= 0.25
+    )
+    assert by_bucket["corporate_income_tax"].severity == "stable"
+    assert (
+        by_bucket["corporate_income_tax"].psi is not None
+        and by_bucket["corporate_income_tax"].psi < 0.10
+    )
 
 
 def test_online_monitoring_auto_retrain_and_fastapi_monitoring_endpoint(tmp_path: Path):

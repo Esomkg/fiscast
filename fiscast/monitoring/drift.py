@@ -25,9 +25,9 @@ def compute_psi(
     reference: np.ndarray,
     current: np.ndarray,
     n_bins: int = 10,
-    eps: float = 1e-6,
+    smoothing: float = 1.5,
 ) -> float:
-    """Compute Population Stability Index (PSI) using reference quantile bin edges."""
+    """Compute Population Stability Index (PSI) with adaptive binning and Laplace smoothing."""
     ref = np.asarray(reference, dtype=float)
     cur = np.asarray(current, dtype=float)
     ref = ref[np.isfinite(ref)]
@@ -35,7 +35,9 @@ def compute_psi(
     if ref.size < 2 or cur.size < 1:
         return 0.0
 
-    quantiles = np.linspace(0.0, 1.0, n_bins + 1)
+    # Require >=5 expected samples per bin to avoid empty-bin blowup on small windows.
+    effective_bins = max(2, min(n_bins, max(2, cur.size // 5), max(2, ref.size // 5)))
+    quantiles = np.linspace(0.0, 1.0, effective_bins + 1)
     edges = np.unique(np.quantile(ref, quantiles))
     if edges.size < 2:
         # Constant reference distribution: check if current diverged from that constant.
@@ -47,11 +49,9 @@ def compute_psi(
     ref_counts, _ = np.histogram(ref, bins=edges)
     cur_counts, _ = np.histogram(cur, bins=edges)
 
-    ref_pct = np.clip(ref_counts / max(ref.size, 1), eps, None)
-    cur_pct = np.clip(cur_counts / max(cur.size, 1), eps, None)
-
-    ref_pct = ref_pct / ref_pct.sum()
-    cur_pct = cur_pct / cur_pct.sum()
+    alpha = max(float(smoothing), 1e-6)
+    ref_pct = (ref_counts.astype(float) + alpha) / (ref.size + alpha * ref_counts.size)
+    cur_pct = (cur_counts.astype(float) + alpha) / (cur.size + alpha * cur_counts.size)
 
     psi = float(np.sum((cur_pct - ref_pct) * np.log(cur_pct / ref_pct)))
     return max(0.0, round(psi, 6))
