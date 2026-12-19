@@ -28,6 +28,12 @@ def test_dashboard_root_serves_interactive_html_and_empty_history_gracefully(tmp
     assert body["dates"] == []
     assert body["net_cashflow"] == []
 
+    # Verify read-only GET /api/history does not create Iceberg tables on an empty warehouse
+    from fiscast.lakehouse.catalog import load_iceberg_catalog
+    from fiscast.lakehouse.tables import GOLD_TAX_FEATURES_TABLE
+
+    assert not load_iceberg_catalog(settings).table_exists(GOLD_TAX_FEATURES_TABLE)
+
 
 def test_api_history_returns_reconciled_trailing_actuals_and_runbook_exists(tmp_path: Path):
     settings = FiscastSettings(warehouse_path=str(tmp_path / "seeded_ui_wh"))

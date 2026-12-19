@@ -197,30 +197,31 @@ def create_app(
         days: int = Query(30, ge=1, le=180, description="Trailing reporting dates to return."),
     ) -> dict[str, Any]:
         from fiscast.lakehouse.catalog import load_iceberg_catalog
-        from fiscast.lakehouse.tables import GOLD_TAX_FEATURES_TABLE, read_table_snapshot_as_pandas
+        from fiscast.lakehouse.tables import GOLD_TAX_FEATURES_TABLE
 
+        empty_resp = {
+            "status": "no_history",
+            "gold_snapshot_id": None,
+            "dates": [],
+            "net_cashflow": [],
+            "transaction_totals": {},
+            "series": [],
+        }
         try:
             catalog = load_iceberg_catalog(cfg)
-            snapshot_id, df = read_table_snapshot_as_pandas(catalog, GOLD_TAX_FEATURES_TABLE)
+            if not catalog.table_exists(GOLD_TAX_FEATURES_TABLE):
+                return empty_resp
+            table = catalog.load_table(GOLD_TAX_FEATURES_TABLE)
+            snap = table.current_snapshot()
+            if snap is None:
+                return empty_resp
+            snapshot_id = snap.snapshot_id
+            df = table.scan(snapshot_id=snapshot_id).to_pandas()
         except Exception:
-            return {
-                "status": "no_history",
-                "gold_snapshot_id": None,
-                "dates": [],
-                "net_cashflow": [],
-                "transaction_totals": {},
-                "series": [],
-            }
+            return empty_resp
 
         if df.empty:
-            return {
-                "status": "no_history",
-                "gold_snapshot_id": snapshot_id,
-                "dates": [],
-                "net_cashflow": [],
-                "transaction_totals": {},
-                "series": [],
-            }
+            return {**empty_resp, "gold_snapshot_id": snapshot_id}
 
         work = df[["record_date", "tax_bucket", "transaction_type", "amount_usd_millions"]].copy()
         work["date_iso"] = pd.to_datetime(work["record_date"]).dt.date.astype(str)
