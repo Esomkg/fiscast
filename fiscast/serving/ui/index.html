@@ -534,28 +534,41 @@
         return;
       }
 
-      const histPoints = hist.slice(-20).map((p) => ({
-        date: p.date,
-        actual: Number(p.value),
-        isForecast: false,
-      }));
-      const fcPoints = (fc.dates || []).map((d, i) => ({
-        date: d,
-        p10: Number(fc.p10[i]),
-        p50: Number(fc.p50[i]),
-        p90: Number(fc.p90[i]),
-        shockP50: shocked ? Number(shocked.p50[i]) : null,
-        isForecast: true,
-      }));
+      const histSlice = hist.slice(-20);
+      const histByDate = new Map(histSlice.map((p) => [p.date, Number(p.value)]));
+      const fcByDate = new Map(
+        (fc.dates || []).map((d, i) => [
+          d,
+          {
+            p10: Number(fc.p10[i]),
+            p50: Number(fc.p50[i]),
+            p90: Number(fc.p90[i]),
+            shockP50: shocked ? Number(shocked.p50[i]) : null,
+          },
+        ])
+      );
+      const allDates = [...new Set([...histByDate.keys(), ...fcByDate.keys()])].sort();
+      const allPoints = allDates.map((date) => {
+        const fcEntry = fcByDate.get(date) || null;
+        const actual = histByDate.has(date) ? histByDate.get(date) : null;
+        return {
+          date,
+          actual,
+          p10: fcEntry ? fcEntry.p10 : null,
+          p50: fcEntry ? fcEntry.p50 : null,
+          p90: fcEntry ? fcEntry.p90 : null,
+          shockP50: fcEntry ? fcEntry.shockP50 : null,
+          hasForecast: fcEntry !== null,
+          hasActual: actual !== null,
+        };
+      });
 
-      const allPoints = [...histPoints, ...fcPoints];
       const values = [];
       for (const p of allPoints) {
-        if (p.isForecast) {
+        if (p.hasActual) values.push(p.actual);
+        if (p.hasForecast) {
           values.push(p.p10, p.p50, p.p90);
           if (p.shockP50 !== null) values.push(p.shockP50);
-        } else {
-          values.push(p.actual);
         }
       }
       let minV = Math.min(...values);
@@ -583,51 +596,60 @@
         parts.push(`<text x="${m.left - 10}" y="${y + 4}" text-anchor="end" fill="#93a4be" font-size="11" font-family="monospace">${fmtMoney(val)}</text>`);
       }
 
+      const firstFcIdx = allPoints.findIndex((p) => p.hasForecast);
+      const bridgeIdx = firstFcIdx > 0 && allPoints[firstFcIdx - 1].hasActual ? firstFcIdx - 1 : -1;
+
       // Forecast origin divider
-      if (histPoints.length > 0 && fcPoints.length > 0) {
-        const originX = xFor(histPoints.length - 1);
+      if (firstFcIdx > 0) {
+        const originX = xFor(firstFcIdx);
         parts.push(`<line x1="${originX}" y1="${m.top}" x2="${originX}" y2="${H - m.bottom}" stroke="#475569" stroke-dasharray="4 4" stroke-width="1.2" />`);
-        parts.push(`<text x="${originX + 6}" y="${m.top + 12}" fill="#93a4be" font-size="10">Forecast Origin</text>`);
+        parts.push(`<text x="${originX + 6}" y="${m.top + 12}" fill="#93a4be" font-size="10">Forecast Start</text>`);
       }
 
       // P10-P90 shaded fan band
-      if (fcPoints.length > 0) {
-        const startIdx = histPoints.length;
-        const upper = fcPoints.map((p, i) => `${xFor(startIdx + i)},${yFor(p.p90)}`);
-        const lower = [...fcPoints].reverse().map((p, i) => `${xFor(startIdx + fcPoints.length - 1 - i)},${yFor(p.p10)}`);
-        const bridge = histPoints.length > 0
-          ? [`${xFor(startIdx - 1)},${yFor(histPoints[histPoints.length - 1].actual)}`]
+      const fcEntries = allPoints
+        .map((p, idx) => ({ p, idx }))
+        .filter(({ p }) => p.hasForecast);
+      if (fcEntries.length > 0) {
+        const upper = fcEntries.map(({ p, idx }) => `${xFor(idx)},${yFor(p.p90)}`);
+        const lower = [...fcEntries].reverse().map(({ p, idx }) => `${xFor(idx)},${yFor(p.p10)}`);
+        const bridge = bridgeIdx >= 0
+          ? [`${xFor(bridgeIdx)},${yFor(allPoints[bridgeIdx].actual)}`]
           : [];
         const poly = [...bridge, ...upper, ...lower].join(" ");
         parts.push(`<polygon points="${poly}" fill="rgba(56, 189, 248, 0.22)" stroke="none" />`);
       }
 
       // Historical actuals line
-      if (histPoints.length > 1) {
-        const d = histPoints.map((p, i) => `${i === 0 ? "M" : "L"}${xFor(i)},${yFor(p.actual)}`).join(" ");
+      const actualEntries = allPoints
+        .map((p, idx) => ({ p, idx }))
+        .filter(({ p }) => p.hasActual);
+      if (actualEntries.length > 1) {
+        const d = actualEntries
+          .map(({ p, idx }, i) => `${i === 0 ? "M" : "L"}${xFor(idx)},${yFor(p.actual)}`)
+          .join(" ");
         parts.push(`<path d="${d}" fill="none" stroke="#94a3b8" stroke-width="2" />`);
       }
 
-      // Baseline P50 line (bridged from last historical actual)
-      if (fcPoints.length > 0) {
-        const startIdx = histPoints.length;
+      // Baseline P50 line (bridged from preceding historical actual if non-overlapping)
+      if (fcEntries.length > 0) {
         const segs = [];
-        if (histPoints.length > 0) {
-          segs.push(`M${xFor(startIdx - 1)},${yFor(histPoints[histPoints.length - 1].actual)}`);
+        if (bridgeIdx >= 0) {
+          segs.push(`M${xFor(bridgeIdx)},${yFor(allPoints[bridgeIdx].actual)}`);
         }
-        fcPoints.forEach((p, i) => {
-          segs.push(`${segs.length === 0 ? "M" : "L"}${xFor(startIdx + i)},${yFor(p.p50)}`);
+        fcEntries.forEach(({ p, idx }) => {
+          segs.push(`${segs.length === 0 ? "M" : "L"}${xFor(idx)},${yFor(p.p50)}`);
         });
         parts.push(`<path d="${segs.join(" ")}" fill="none" stroke="#38bdf8" stroke-width="2.6" />`);
 
         // Shocked P50 overlay
         if (shocked) {
           const shockSegs = [];
-          if (histPoints.length > 0) {
-            shockSegs.push(`M${xFor(startIdx - 1)},${yFor(histPoints[histPoints.length - 1].actual)}`);
+          if (bridgeIdx >= 0) {
+            shockSegs.push(`M${xFor(bridgeIdx)},${yFor(allPoints[bridgeIdx].actual)}`);
           }
-          fcPoints.forEach((p, i) => {
-            shockSegs.push(`${shockSegs.length === 0 ? "M" : "L"}${xFor(startIdx + i)},${yFor(p.shockP50)}`);
+          fcEntries.forEach(({ p, idx }) => {
+            shockSegs.push(`${shockSegs.length === 0 ? "M" : "L"}${xFor(idx)},${yFor(p.shockP50)}`);
           });
           parts.push(`<path d="${shockSegs.join(" ")}" fill="none" stroke="#a78bfa" stroke-width="2.4" stroke-dasharray="6 4" />`);
         }
@@ -644,9 +666,12 @@
       // Interactive point markers
       allPoints.forEach((p, i) => {
         const cx = xFor(i);
-        const cy = yFor(p.isForecast ? p.p50 : p.actual);
-        const fill = p.isForecast ? "#38bdf8" : "#cbd5e1";
-        parts.push(`<circle cx="${cx}" cy="${cy}" r="4.2" fill="${fill}" stroke="#0b1120" stroke-width="1.5" data-idx="${i}" style="cursor:pointer;" />`);
+        if (p.hasActual) {
+          parts.push(`<circle cx="${cx}" cy="${yFor(p.actual)}" r="4.0" fill="#cbd5e1" stroke="#0b1120" stroke-width="1.5" data-idx="${i}" style="cursor:pointer;" />`);
+        }
+        if (p.hasForecast) {
+          parts.push(`<circle cx="${cx}" cy="${yFor(p.p50)}" r="4.2" fill="#38bdf8" stroke="#0b1120" stroke-width="1.5" data-idx="${i}" style="cursor:pointer;" />`);
+        }
       });
 
       svg.innerHTML = parts.join("");
@@ -655,20 +680,19 @@
         circle.addEventListener("mouseenter", (ev) => {
           const idx = Number(circle.getAttribute("data-idx"));
           const p = allPoints[idx];
-          if (p.isForecast) {
-            tooltip.innerHTML = `
-              <div style="color:#38bdf8;font-weight:700;margin-bottom:4px;">${p.date} (Forecast)</div>
-              <div>P90: ${fmtMoney(p.p90)}</div>
-              <div>P50: <strong>${fmtMoney(p.p50)}</strong></div>
-              <div>P10: ${fmtMoney(p.p10)}</div>
-              ${p.shockP50 !== null ? `<div style="color:#a78bfa;margin-top:3px;">Shock P50: ${fmtMoney(p.shockP50)}</div>` : ""}
-            `;
-          } else {
-            tooltip.innerHTML = `
-              <div style="color:#cbd5e1;font-weight:700;margin-bottom:4px;">${p.date} (Actual)</div>
-              <div>Realized: <strong>${fmtMoney(p.actual)}</strong></div>
-            `;
+          const lines = [`<div style="color:#38bdf8;font-weight:700;margin-bottom:4px;">${p.date}</div>`];
+          if (p.hasActual) {
+            lines.push(`<div>Actual: <strong>${fmtMoney(p.actual)}</strong></div>`);
           }
+          if (p.hasForecast) {
+            lines.push(`<div>P90: ${fmtMoney(p.p90)}</div>`);
+            lines.push(`<div>P50: <strong>${fmtMoney(p.p50)}</strong></div>`);
+            lines.push(`<div>P10: ${fmtMoney(p.p10)}</div>`);
+            if (p.shockP50 !== null) {
+              lines.push(`<div style="color:#a78bfa;margin-top:3px;">Shock P50: ${fmtMoney(p.shockP50)}</div>`);
+            }
+          }
+          tooltip.innerHTML = lines.join("");
           const rect = svg.getBoundingClientRect();
           tooltip.style.display = "block";
           const left = Math.min(rect.width - 200, Math.max(8, ev.clientX - rect.left + 12));
