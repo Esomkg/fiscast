@@ -18,6 +18,7 @@ from fiscast.lakehouse.tables import (
     read_table_as_pandas,
 )
 from fiscast.models.tft_quantile import TFTQuantileConfig
+from fiscast.monitoring.online_eval import DriftPolicy, run_online_monitoring
 from fiscast.pipeline.ingest import run_ingestion
 from fiscast.serving.cache import CachedForecastRecord, build_forecast_cache
 from fiscast.training.champion_challenger import run_champion_challenger
@@ -355,6 +356,43 @@ def serve(
 
     settings = _make_settings(warehouse_path)
     uvicorn.run(create_app(settings=settings), host=host, port=port)
+
+
+@app.command()
+def monitor(
+    auto_retrain: bool = typer.Option(
+        False,
+        "--auto-retrain/--no-auto-retrain",
+        help="Automatically retrain and republish forecast cache when drift/degradation triggers.",
+    ),
+    max_psi: float = typer.Option(0.25, "--max-psi", help="Critical PSI drift threshold."),
+    max_wape: float = typer.Option(0.45, "--max-wape", help="Maximum realized WAPE ceiling."),
+    use_ray: bool = typer.Option(
+        False, "--use-ray/--no-ray", help="Use Ray when auto-retrain triggers."
+    ),
+    dynamodb_table: str | None = typer.Option(
+        None, "--dynamodb-table", help="Optional AWS DynamoDB cache table name."
+    ),
+    report_out: str | None = typer.Option(
+        None, "--report-out", help="Optional path to write the JSON monitoring report."
+    ),
+    warehouse_path: str | None = typer.Option(
+        None, "--warehouse-path", help="Override local or S3 Iceberg warehouse path."
+    ),
+) -> None:
+    """Score realized actuals vs cached forecasts, detect PSI drift, and trigger retrain."""
+    settings = _make_settings(warehouse_path)
+    if dynamodb_table:
+        settings.dynamodb_table_name = dynamodb_table
+    policy = DriftPolicy(critical_psi=max_psi, max_realized_wape=max_wape)
+    report = run_online_monitoring(
+        policy=policy,
+        auto_retrain=auto_retrain,
+        use_ray=use_ray,
+        report_out=report_out,
+        settings=settings,
+    )
+    typer.echo(report.model_dump_json(indent=2))
 
 
 @app.command()

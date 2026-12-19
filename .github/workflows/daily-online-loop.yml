@@ -1,0 +1,47 @@
+name: Daily Online Loop & Drift Monitoring
+
+on:
+  schedule:
+    # Weekdays at 22:00 UTC (after U.S. Treasury 4pm ET Daily Treasury Statement release)
+    - cron: "0 22 * * 1-5"
+  workflow_dispatch:
+
+jobs:
+  online-monitor-and-retrain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Fiscast (CPU Torch)
+        run: |
+          python -m pip install --upgrade pip
+          pip install "torch>=2.3.0" --index-url https://download.pytorch.org/whl/cpu
+          pip install -e .
+
+      - name: Ingest trailing 90 days of live U.S. Treasury data & build gold features
+        run: |
+          START_DATE=$(python -c "from datetime import date, timedelta; print((date.today() - timedelta(days=90)).isoformat())")
+          END_DATE=$(python -c "from datetime import date; print(date.today().isoformat())")
+          fiscast ingest --start-date "$START_DATE" --end-date "$END_DATE" --warehouse-path /tmp/fiscast_online_wh
+          fiscast build-features --warehouse-path /tmp/fiscast_online_wh
+
+      - name: Run realized scoring, PSI drift check, and conditional retrain
+        run: |
+          fiscast monitor \
+            --auto-retrain \
+            --no-use-ray \
+            --warehouse-path /tmp/fiscast_online_wh \
+            --report-out artifacts/monitoring_report.json
+
+      - name: Upload Monitoring Report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fiscast-monitoring-report
+          path: artifacts/monitoring_report.json
+          if-no-files-found: ignore

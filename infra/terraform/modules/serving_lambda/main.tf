@@ -108,10 +108,12 @@ resource "aws_iam_role_policy" "lambda_least_privilege" {
         Resource = var.dynamodb_table_arn
       },
       {
-        Sid    = "LakehouseRead"
+        Sid    = "LakehouseReadWrite"
         Effect = "Allow"
         Action = [
           "s3:GetObject",
+          "s3:PutObject",
+          "s3:DeleteObject",
           "s3:ListBucket"
         ]
         Resource = [
@@ -120,11 +122,14 @@ resource "aws_iam_role_policy" "lambda_least_privilege" {
         ]
       },
       {
-        Sid    = "GlueCatalogRead"
+        Sid    = "GlueCatalogAccess"
         Effect = "Allow"
         Action = [
           "glue:GetDatabase",
-          "glue:GetTable"
+          "glue:CreateDatabase",
+          "glue:GetTable",
+          "glue:CreateTable",
+          "glue:UpdateTable"
         ]
         Resource = "*"
       }
@@ -144,7 +149,7 @@ resource "aws_lambda_function" "serving_api" {
   package_type  = "Image"
   image_uri     = "${aws_ecr_repository.serving.repository_url}:${var.lambda_image_tag}"
   memory_size   = 1024
-  timeout       = 30
+  timeout       = 300
 
   environment {
     variables = {
@@ -178,4 +183,8 @@ output "ecr_repository_url" {
 
 output "function_url" {
   value = var.enable_lambda_function ? aws_lambda_function_url.serving_api[0].function_url : null
+}
+
+output "function_arn" {
+  value = var.enable_lambda_function ? aws_lambda_function.serving_api[0].arn : null
 }

@@ -1,0 +1,128 @@
+from __future__ import annotations
+
+from typing import Literal
+
+import numpy as np
+import pandas as pd
+from pydantic import BaseModel
+
+DriftSeverity = Literal["stable", "warning", "critical", "insufficient_data"]
+
+
+class SeriesDriftResult(BaseModel):
+    tax_bucket: str
+    transaction_type: str
+    reference_count: int
+    current_count: int
+    psi: float | None
+    reference_mean: float | None
+    current_mean: float | None
+    mean_shift_pct: float | None
+    severity: DriftSeverity
+
+
+def compute_psi(
+    reference: np.ndarray,
+    current: np.ndarray,
+    n_bins: int = 10,
+    eps: float = 1e-6,
+) -> float:
+    """Compute Population Stability Index (PSI) using reference quantile bin edges."""
+    ref = np.asarray(reference, dtype=float)
+    cur = np.asarray(current, dtype=float)
+    ref = ref[np.isfinite(ref)]
+    cur = cur[np.isfinite(cur)]
+    if ref.size < 2 or cur.size < 1:
+        return 0.0
+
+    quantiles = np.linspace(0.0, 1.0, n_bins + 1)
+    edges = np.unique(np.quantile(ref, quantiles))
+    if edges.size < 2:
+        # Constant reference distribution: check if current diverged from that constant.
+        return 0.0 if np.allclose(cur, ref[0]) else 1.0
+
+    edges[0] = -np.inf
+    edges[-1] = np.inf
+
+    ref_counts, _ = np.histogram(ref, bins=edges)
+    cur_counts, _ = np.histogram(cur, bins=edges)
+
+    ref_pct = np.clip(ref_counts / max(ref.size, 1), eps, None)
+    cur_pct = np.clip(cur_counts / max(cur.size, 1), eps, None)
+
+    ref_pct = ref_pct / ref_pct.sum()
+    cur_pct = cur_pct / cur_pct.sum()
+
+    psi = float(np.sum((cur_pct - ref_pct) * np.log(cur_pct / ref_pct)))
+    return max(0.0, round(psi, 6))
+
+
+def _classify_psi(psi: float, warning_threshold: float, critical_threshold: float) -> DriftSeverity:
+    if psi >= critical_threshold:
+        return "critical"
+    if psi >= warning_threshold:
+        return "warning"
+    return "stable"
+
+
+def compute_series_drift(
+    gold_df: pd.DataFrame,
+    *,
+    reference_window: int = 40,
+    current_window: int = 10,
+    warning_psi: float = 0.10,
+    critical_psi: float = 0.25,
+) -> list[SeriesDriftResult]:
+    """Compare recent observations against the trailing reference window per tax category."""
+    if gold_df.empty:
+        return []
+
+    df = gold_df.copy()
+    df["record_date"] = pd.to_datetime(df["record_date"])
+    df = df.sort_values(["tax_bucket", "transaction_type", "record_date"])
+
+    results: list[SeriesDriftResult] = []
+    for (bucket, tx_type), grp in df.groupby(["tax_bucket", "transaction_type"], sort=True):
+        vals = grp["amount_usd_millions"].astype(float).to_numpy()
+        if vals.size < current_window + 5:
+            results.append(
+                SeriesDriftResult(
+                    tax_bucket=str(bucket),
+                    transaction_type=str(tx_type),
+                    reference_count=max(0, vals.size - current_window),
+                    current_count=min(vals.size, current_window),
+                    psi=None,
+                    reference_mean=None,
+                    current_mean=None,
+                    mean_shift_pct=None,
+                    severity="insufficient_data",
+                )
+            )
+            continue
+
+        cur = vals[-current_window:]
+        ref_start = max(0, vals.size - current_window - reference_window)
+        ref = vals[ref_start : vals.size - current_window]
+
+        psi_val = compute_psi(ref, cur)
+        ref_mean = float(np.mean(ref))
+        cur_mean = float(np.mean(cur))
+        shift_pct = (
+            round((cur_mean - ref_mean) / abs(ref_mean), 6) if abs(ref_mean) > 1e-6 else 0.0
+        )
+
+        results.append(
+            SeriesDriftResult(
+                tax_bucket=str(bucket),
+                transaction_type=str(tx_type),
+                reference_count=int(ref.size),
+                current_count=int(cur.size),
+                psi=psi_val,
+                reference_mean=round(ref_mean, 4),
+                current_mean=round(cur_mean, 4),
+                mean_shift_pct=shift_pct,
+                severity=_classify_psi(psi_val, warning_psi, critical_psi),
+            )
+        )
+
+    return results

@@ -28,6 +28,14 @@ module "serving_lambda" {
   enable_lambda_function = var.enable_lambda_function
 }
 
+module "orchestration" {
+  source               = "./modules/orchestration"
+  name_prefix          = local.name_prefix
+  aws_region           = var.aws_region
+  enable_orchestration = var.enable_lambda_function
+  lambda_function_arn  = module.serving_lambda.function_arn
+}
+
 module "budget_guardrail" {
   source             = "./modules/budget_guardrail"
   name_prefix        = local.name_prefix
