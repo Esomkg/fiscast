@@ -36,7 +36,7 @@ def compute_psi(
         return 0.0
 
     uniq_ref = np.unique(ref)
-    if uniq_ref.size < 2 or np.allclose(ref, ref[0]):
+    if uniq_ref.size < 2:
         # Constant reference distribution: check if current diverged from that constant.
         return 0.0 if np.allclose(cur, ref[0]) else 1.0
 
