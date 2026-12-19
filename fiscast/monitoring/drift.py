@@ -35,16 +35,23 @@ def compute_psi(
     if ref.size < 2 or cur.size < 1:
         return 0.0
 
-    # Require >=5 expected samples per bin to avoid empty-bin blowup on small windows.
-    effective_bins = max(2, min(n_bins, max(2, cur.size // 5), max(2, ref.size // 5)))
-    quantiles = np.linspace(0.0, 1.0, effective_bins + 1)
-    edges = np.unique(np.quantile(ref, quantiles))
-    if edges.size < 2:
+    uniq_ref = np.unique(ref)
+    if uniq_ref.size < 2 or np.allclose(ref, ref[0]):
         # Constant reference distribution: check if current diverged from that constant.
         return 0.0 if np.allclose(cur, ref[0]) else 1.0
 
-    edges[0] = -np.inf
-    edges[-1] = np.inf
+    # Require >=5 expected samples per bin to avoid empty-bin blowup on small windows.
+    effective_bins = max(2, min(n_bins, max(2, cur.size // 5), max(2, ref.size // 5)))
+    quantiles = np.linspace(0.0, 1.0, effective_bins + 1)
+    inner = np.unique(np.quantile(ref, quantiles[1:-1]))
+    # Exclude boundary ties so np.histogram never collapses a non-constant reference into 1 bin.
+    interior = inner[(inner > uniq_ref[0]) & (inner < uniq_ref[-1])]
+    if interior.size == 0:
+        if np.all(inner <= uniq_ref[0]):
+            interior = np.array([0.5 * (uniq_ref[0] + uniq_ref[1])])
+        else:
+            interior = np.array([0.5 * (uniq_ref[-2] + uniq_ref[-1])])
+    edges = np.concatenate(([-np.inf], interior, [np.inf]))
 
     ref_counts, _ = np.histogram(ref, bins=edges)
     cur_counts, _ = np.histogram(cur, bins=edges)

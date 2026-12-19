@@ -34,6 +34,13 @@ def test_compute_psi_detects_stable_vs_shifted_distributions():
     assert compute_psi(ref, same_dist) < 0.15
     assert compute_psi(ref, shifted) >= 0.25
 
+    # Sparse/zero-inflated reference where median == min must still detect shift to daily positives
+    sparse_ref = np.array([0.0] * 30 + [100.0] * 10)
+    sparse_stable = np.array([0.0] * 7 + [100.0] * 3)
+    sparse_shifted = np.array([100.0] * 10)
+    assert compute_psi(sparse_ref, sparse_stable) < 0.10
+    assert compute_psi(sparse_ref, sparse_shifted) >= 0.25
+
 
 def test_score_realized_forecasts_computes_exact_metrics_and_handles_partial_overlap():
     dates = ["2026-05-18", "2026-05-19", "2026-05-20"]
