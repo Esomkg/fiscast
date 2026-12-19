@@ -47,7 +47,10 @@ fiscast compete --folds 4 --horizon 5 --tft-epochs 40
 fiscast publish-forecast --folds 4 --horizon 5
 fiscast serve --port 8000
 
-# 9. Inspect Iceberg snapshots and DuckDB row/date summaries
+# 9. Run realized actuals-vs-forecast scoring, PSI drift detection, and conditional retrain
+fiscast monitor --auto-retrain --report-out artifacts/monitoring_report.json
+
+# 10. Inspect Iceberg snapshots and DuckDB row/date summaries
 fiscast status
 ```
 
@@ -65,6 +68,6 @@ pytest -v
 - **M3 (Done):** Ray-parallelized LightGBM Quantile + hierarchical bottom-up reconciliation + MLflow tracking with Iceberg snapshot lineage.
 - **M4 (Done):** GitHub Actions rolling-origin backtest promotion gate (WAPE, Mean Pinball Loss, 80% calibration coverage) + automated Model Cards + MLflow Registry `@staging` promotion.
 - **M5 (Done):** PyTorch Temporal Fusion Transformer (TFT) challenger + Ray-parallelized head-to-head champion/challenger selection per tax category.
-- **M6 (Current):** Modular `$0/mo` Terraform AWS stack (S3/Iceberg, DynamoDB cache, Lambda Docker FastAPI `/forecast` & `/simulate` API, `$1` AWS Budgets guardrail) + OpenTelemetry tracing + Argo Rollouts canary manifests.
-- **M7:** Daily Step Functions online loop (realized error scoring, drift alerts, weekly retraining).
+- **M6 (Done):** Modular `$0/mo` Terraform AWS stack (S3/Iceberg, DynamoDB cache, Lambda Docker FastAPI `/forecast` & `/simulate` API, `$1` AWS Budgets guardrail) + OpenTelemetry tracing + Argo Rollouts canary manifests.
+- **M7 (Current):** Daily online loop: realized actuals-vs-forecast scoring, PSI distribution drift detection, conditional auto-retrain, `/monitoring` API, Step Functions + EventBridge Scheduler Terraform module, and scheduled GitHub Actions workflow.
 - **M8:** Interactive Treasury forecast & tax-shock dashboard.

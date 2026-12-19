@@ -254,6 +254,15 @@ def create_app(
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    @app.get("/monitoring")
+    def monitoring() -> dict[str, Any]:
+        from fiscast.monitoring.online_eval import monitoring_report_path
+
+        path = monitoring_report_path(cfg)
+        if not path.exists():
+            return {"status": "no_monitoring_report"}
+        return json.loads(path.read_text(encoding="utf-8"))
+
     @app.get("/metrics")
     def metrics() -> dict[str, Any]:
         return {

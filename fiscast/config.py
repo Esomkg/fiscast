@@ -1,4 +1,6 @@
 import hashlib
+import os
+import tempfile
 from pathlib import Path
 from typing import Literal
 from urllib.parse import unquote, urlparse
@@ -29,7 +31,7 @@ class FiscastSettings(BaseSettings):
     serving_variant: str = "stable"
     dynamodb_table_name: str | None = None
     aws_region: str = "us-east-1"
-    forecast_cache_ttl_seconds: int = 86400
+    forecast_cache_ttl_seconds: int = 604800
 
     def _local_state_dir(self) -> Path:
         if self.warehouse_path.startswith("file://"):
@@ -39,7 +41,12 @@ class FiscastSettings(BaseSettings):
             parsed = urlparse(self.warehouse_path)
             canonical = f"s3://{parsed.netloc.lower()}/{parsed.path.strip('/')}".rstrip("/")
             key = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
-            resolved = (Path("./data/warehouse/remote") / key).resolve()
+            base_dir = (
+                Path(tempfile.gettempdir()) / "fiscast" / "remote"
+                if os.environ.get("AWS_LAMBDA_FUNCTION_NAME")
+                else Path("./data/warehouse/remote")
+            )
+            resolved = (base_dir / key).resolve()
         else:
             resolved = Path(self.warehouse_path).expanduser().resolve()
         resolved.mkdir(parents=True, exist_ok=True)

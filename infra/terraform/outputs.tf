@@ -22,3 +22,13 @@ output "lambda_function_url" {
   description = "HTTPS Function URL for the $0-idle FastAPI serving endpoint (null until enabled)."
   value       = module.serving_lambda.function_url
 }
+
+output "online_loop_state_machine_arn" {
+  description = "Step Functions ARN for the daily online scoring and drift-retrain loop."
+  value       = module.orchestration.state_machine_arn
+}
+
+output "psi_drift_alarm_name" {
+  description = "CloudWatch Metric Alarm name monitoring MaxPSI drift."
+  value       = module.orchestration.drift_alarm_name
+}
