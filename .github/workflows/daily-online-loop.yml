@@ -34,7 +34,7 @@ jobs:
         run: |
           fiscast monitor \
             --auto-retrain \
-            --no-use-ray \
+            --no-ray \
             --warehouse-path /tmp/fiscast_online_wh \
             --report-out artifacts/monitoring_report.json
 
