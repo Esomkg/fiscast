@@ -347,8 +347,8 @@
         </div>
         <div class="preset-row">
           <button class="btn" data-bucket="corporate_income_tax" data-pct="-15" data-macro="0">Corp Tax -15%</button>
-          <button class="btn" data-bucket="withheld_income_employment_tax" data-pct="10" data-macro="0">Payroll +10%</button>
-          <button class="btn" data-bucket="individual_tax_refunds" data-pct="20" data-macro="0">Refunds +20%</button>
+          <button class="btn" data-bucket="withheld_income_employment_tax,withheld_income_employment" data-pct="10" data-macro="0">Payroll +10%</button>
+          <button class="btn" data-bucket="individual_tax_refunds,tax_refunds_individual" data-pct="20" data-macro="0">Refunds +20%</button>
           <button class="btn" data-bucket="" data-pct="0" data-macro="-10">Recession -10%</button>
           <button class="btn" id="btn-reset-shock">Reset</button>
         </div>
@@ -899,8 +899,14 @@
     });
     document.querySelectorAll(".preset-row button[data-bucket]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        const simBucket = document.getElementById("sim-bucket");
         if (btn.dataset.bucket) {
-          document.getElementById("sim-bucket").value = btn.dataset.bucket;
+          const candidates = btn.dataset.bucket.split(",").map((s) => s.trim()).filter(Boolean);
+          const available = new Set([...simBucket.options].map((o) => o.value));
+          const matched = candidates.find((c) => available.has(c));
+          if (matched) {
+            simBucket.value = matched;
+          }
         }
         const pct = Number(btn.dataset.pct || 0);
         const macro = Number(btn.dataset.macro || 0);
