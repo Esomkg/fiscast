@@ -23,6 +23,14 @@ jobs:
           pip install "torch>=2.3.0" --index-url https://download.pytorch.org/whl/cpu
           pip install -e .
 
+      - name: Restore prior forecast cache for realized-accuracy scoring
+        uses: actions/cache@v4
+        with:
+          path: /tmp/fiscast_online_wh/forecast_cache
+          key: fiscast-forecast-cache-${{ github.run_id }}
+          restore-keys: |
+            fiscast-forecast-cache-
+
       - name: Ingest trailing 90 days of live U.S. Treasury data & build gold features
         run: |
           START_DATE=$(python -c "from datetime import date, timedelta; print((date.today() - timedelta(days=90)).isoformat())")
