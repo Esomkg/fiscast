@@ -31,7 +31,7 @@ class FiscastSettings(BaseSettings):
     serving_variant: str = "stable"
     dynamodb_table_name: str | None = None
     aws_region: str = "us-east-1"
-    forecast_cache_ttl_seconds: int = 86400
+    forecast_cache_ttl_seconds: int = 604800
 
     def _local_state_dir(self) -> Path:
         if self.warehouse_path.startswith("file://"):
