@@ -252,6 +252,18 @@ def run_online_monitoring(
             alerts.append(msg)
             retrain_reasons.append(msg)
 
+    if cached_record is not None and not gold_df.empty:
+        forecast_dates = cached_record.forecast_bundle.dates
+        if forecast_dates:
+            latest_actual_date = pd.to_datetime(gold_df["record_date"]).max().date().isoformat()
+            if max(forecast_dates) <= latest_actual_date:
+                msg = (
+                    f"Cached forecast horizon exhausted (last forecast date {max(forecast_dates)} "
+                    f"<= latest realized date {latest_actual_date}); refresh required."
+                )
+                alerts.append(msg)
+                retrain_reasons.append(msg)
+
     retrain_recommended = bool(retrain_reasons)
     retrain_triggered = False
     retrained_run_id: str | None = None

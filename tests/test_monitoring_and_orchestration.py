@@ -203,3 +203,39 @@ def test_lambda_handler_dispatches_step_functions_tasks(
     with pytest.raises(ValueError, match="Unsupported fiscast_task"):
         lambda_handler.handler({"fiscast_task": "unknown_task"}, None)
 
+
+def test_monitoring_recommends_retrain_when_cached_forecast_horizon_is_exhausted(tmp_path: Path):
+    settings = FiscastSettings(warehouse_path=str(tmp_path / "exhausted_wh"))
+    seed_synthetic_benchmark_warehouse(settings)
+    cache = build_forecast_cache(settings)
+
+    # Seed a cached forecast whose dates have all already realized in the warehouse
+    past_bundle = reconcile_bottom_up(
+        {
+            ("withheld_income_employment", "Deposits"): QuantileForecast(
+                p10=np.array([1.0, 1.0]),
+                p50=np.array([2.0, 2.0]),
+                p90=np.array([3.0, 3.0]),
+            )
+        },
+        forecast_dates=["2026-01-05", "2026-01-06"],
+    )
+    cache.put(
+        CachedForecastRecord(
+            cache_key="latest",
+            model_name="lightgbm_quantile",
+            forecast_bundle=past_bundle,
+        ),
+        ttl_seconds=604800,
+    )
+
+    report = run_online_monitoring(
+        policy=DriftPolicy(critical_psi=99.0, max_realized_wape=99.0, min_coverage_80=0.0),
+        auto_retrain=False,
+        settings=settings,
+        cache=cache,
+    )
+    assert report.retrain_recommended is True
+    assert any("exhausted" in reason.lower() for reason in report.retrain_reasons)
+
+
