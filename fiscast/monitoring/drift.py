@@ -47,14 +47,22 @@ def compute_psi(
     # Exclude boundary ties so np.histogram never collapses a non-constant reference into 1 bin.
     interior = inner[(inner > uniq_ref[0]) & (inner < uniq_ref[-1])]
     if interior.size == 0:
-        if np.all(inner <= uniq_ref[0]):
-            interior = np.array([0.5 * (uniq_ref[0] + uniq_ref[1])])
-        else:
-            interior = np.array([0.5 * (uniq_ref[-2] + uniq_ref[-1])])
-    edges = np.concatenate(([-np.inf], interior, [np.inf]))
+        eps = max(1e-9, abs(uniq_ref[-1] - uniq_ref[0]) * 1e-6)
+        mid = (
+            0.5 * (uniq_ref[0] + uniq_ref[1])
+            if np.all(inner <= uniq_ref[0])
+            else 0.5 * (uniq_ref[-2] + uniq_ref[-1])
+        )
+        # Keep out-of-range tail bins so shifts below min or above max are not merged with baseline.
+        edges = np.array([-np.inf, uniq_ref[0] - eps, mid, uniq_ref[-1] + eps, np.inf])
+    else:
+        edges = np.concatenate(([-np.inf], interior, [np.inf]))
 
     ref_counts, _ = np.histogram(ref, bins=edges)
     cur_counts, _ = np.histogram(cur, bins=edges)
+    active = (ref_counts > 0) | (cur_counts > 0)
+    ref_counts = ref_counts[active]
+    cur_counts = cur_counts[active]
 
     alpha = max(float(smoothing), 1e-6)
     ref_pct = (ref_counts.astype(float) + alpha) / (ref.size + alpha * ref_counts.size)

@@ -41,6 +41,11 @@ def test_compute_psi_detects_stable_vs_shifted_distributions():
     assert compute_psi(sparse_ref, sparse_stable) < 0.10
     assert compute_psi(sparse_ref, sparse_shifted) >= 0.25
 
+    # Nearly flat baseline with one slightly higher day must still flag a sharp drop
+    flat_ref = np.array([100.0] * 39 + [101.0])
+    assert compute_psi(flat_ref, np.array([100.0] * 10)) < 0.10
+    assert compute_psi(flat_ref, np.array([10.0] * 10)) >= 0.25
+
 
 def test_score_realized_forecasts_computes_exact_metrics_and_handles_partial_overlap():
     dates = ["2026-05-18", "2026-05-19", "2026-05-20"]
