@@ -302,9 +302,9 @@
 
     <section class="kpi-grid">
       <div class="card">
-        <div class="kpi-label">5-Day Projected Net Cashflow (P50)</div>
+        <div class="kpi-label">5-Day Projected Net Cashflow (Sum of Daily P50)</div>
         <div id="kpi-net" class="kpi-value">—</div>
-        <div id="kpi-net-band" class="kpi-sub">P10–P90 interval: —</div>
+        <div id="kpi-net-band" class="kpi-sub">Sum of daily P10–P90 bounds: —</div>
       </div>
       <div class="card">
         <div class="kpi-label">5-Day Tax Deposits (P50)</div>
@@ -381,9 +381,10 @@
             <tr>
               <th>Tax Bucket</th>
               <th>Type</th>
-              <th class="num">P10 Total</th>
-              <th class="num">P50 Total</th>
-              <th class="num">P90 Total</th>
+              <th class="num">Avg Daily P10</th>
+              <th class="num">Avg Daily P50</th>
+              <th class="num">Avg Daily P90</th>
+              <th class="num">5-Day P50 Sum</th>
             </tr>
           </thead>
           <tbody id="category-tbody"></tbody>
@@ -722,26 +723,28 @@
         const netP10 = sum(f.net_cashflow.p10);
         const netP90 = sum(f.net_cashflow.p90);
         document.getElementById("kpi-net").textContent = fmtMoney(netP50);
-        document.getElementById("kpi-net-band").textContent = `P10–P90: ${fmtMoney(netP10)} to ${fmtMoney(netP90)}`;
+        document.getElementById("kpi-net-band").textContent = `Sum of daily P10–P90 bounds: ${fmtMoney(netP10)} to ${fmtMoney(netP90)}`;
 
         const dep = (f.transaction_totals || []).find((s) => s.transaction_type === "Deposits");
         const wdr = (f.transaction_totals || []).find((s) => s.transaction_type === "Withdrawals");
         document.getElementById("kpi-deposits").textContent = dep ? fmtMoney(sum(dep.p50)) : "—";
         document.getElementById("kpi-withdrawals").textContent = wdr ? fmtMoney(sum(wdr.p50)) : "—";
 
-        // Category breakdown table
+        // Category breakdown table (daily marginal averages + 5-day P50 sum)
         const tbody = document.getElementById("category-tbody");
         tbody.innerHTML = (f.bottom_level || [])
-          .map(
-            (s) => `
+          .map((s) => {
+            const n = Math.max(1, (s.p50 || []).length);
+            return `
           <tr>
             <td>${prettyBucket(s.name)}</td>
             <td>${s.transaction_type}</td>
-            <td class="num">${fmtMoney(sum(s.p10))}</td>
-            <td class="num"><strong>${fmtMoney(sum(s.p50))}</strong></td>
-            <td class="num">${fmtMoney(sum(s.p90))}</td>
-          </tr>`
-          )
+            <td class="num">${fmtMoney(sum(s.p10) / n)}</td>
+            <td class="num"><strong>${fmtMoney(sum(s.p50) / n)}</strong></td>
+            <td class="num">${fmtMoney(sum(s.p90) / n)}</td>
+            <td class="num">${fmtMoney(sum(s.p50))}</td>
+          </tr>`;
+          })
           .join("");
 
         // Populate simulator tax bucket dropdown
